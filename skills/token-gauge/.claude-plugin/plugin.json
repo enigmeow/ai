@@ -1,0 +1,32 @@
+{
+  "name": "token-gauge",
+  "version": "0.7.0",
+  "description": "Gives Claude a tool to read its own context fill, rate-limit windows and session cost; tells Claude when a rate limit crosses a threshold, refuses heavy tool calls past it, and prompts a session with paused work at the reset; adds /goal pause and /goal resume and pauses a goal at a rate limit; and before a compaction has Claude write itself a handoff, compacts, and continues.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "fiveHourPercent": {
+      "type": "number",
+      "title": "5-hour limit alert at (%)",
+      "description": "The five-hour session window at or past this percent used raises LIMIT CROSSED, pauses an active goal and refuses heavy tool calls.",
+      "default": 90
+    },
+    "sevenDayPercent": {
+      "type": "number",
+      "title": "Weekly limit alert at (%)",
+      "description": "A seven-day window (the overall one or a per-model one) at or past this percent used raises LIMIT CROSSED, pauses an active goal and refuses heavy tool calls.",
+      "default": 90
+    },
+    "limitPercent": {
+      "type": "number",
+      "title": "Other rate limits alert at (%)",
+      "description": "The same alert for any rate-limit window that is neither the five-hour nor a seven-day one.",
+      "default": 90
+    },
+    "handoffPercent": {
+      "type": "number",
+      "title": "Compaction handoff at (%)",
+      "description": "How far toward automatic compaction the context must be before Claude is asked to write a handoff.",
+      "default": 85
+    }
+  }
+}
