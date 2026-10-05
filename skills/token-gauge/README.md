@@ -1,6 +1,6 @@
 # token-gauge
 
-> **Status:** v0.7.0, 2026-10-03 on Claude Code 2.1.288. Built in one session; 19 unit tests pass. Live testing found that **pausing a goal at a rate limit does not work** (§6); the fix was blocked by Claude Code's permission check and is the owner's decision. Start at §6.
+> **Status:** v0.8.0, 2026-10-04, on Claude Code 2.1.288. 19 unit tests pass. The automatic goal pause was reworked on 2026-10-04 (the mod's Stop hook lifts a paused goal's hold; owner approved the edit by hand). **That rework is unit-tested only: run the live test in §6 first.**
 
 A Claude Code mod (a plugin of function hooks). It lets Claude see its own token usage, warns it before a rate limit runs out, wakes the session when the limit resets, adds pause and resume to `/goal`, and has Claude write itself a handoff before a compaction.
 
@@ -23,9 +23,9 @@ This file is for the next Claude session that picks this up, and for the owner.
 | **Heavy tool calls refused** (fix 5) | While a real rate limit is past the threshold, the `Agent` and `Workflow` tools are denied with a message naming the limit (two `tool.call` hooks in `register.ts`). Allowed again once the limit is back under. The made-up test limit refuses nothing. |
 | **LIMIT RESET** (fix 2) | A timer is set for the limit's `resetsAt` + 60 s (`GRACE_MS`). When it fires, **only a session with something paused is prompted**: a goal the mod paused, or work Claude reported with `detail: "paused-work", note`. The prompt starts a turn by itself and quotes the note. A session with nothing paused gets a toast and a log line, no turn. If a measurement shows the limit back under the threshold first, this happens then and the timer is cancelled. |
 | **`/goal pause`, `/goal resume`** | The mod intercepts the built-in `/goal`. Typed by the person, pause runs the built-in `/goal clear` and remembers the condition; resume sets the same condition again. `/goal` shows a paused goal. Everything else passes through. |
-| **Goal tracking** (fixes 3, 4) | The mod observes the `classic.Stop` event (result passed on unchanged). A goal is a Stop hook that holds the turn open, so: a Stop that nothing holds open means the goal is over (met, impossible, cleared) and the mod drops it; a goal Claude proposed (`ProposeGoal`) is only **tentative** until a Stop is seen held open, is never paused or resumed while tentative, and is dropped at the next Stop if the person declined it. |
-| **Limit-aware goal** | **Does not work yet (§6).** At a rate-limit crossing the mod marks a goal in force as paused and queues the built-in `/goal clear`; at the reset it sets the goal again. The queued clear only runs once the session is idle, and a goal in force never lets it go idle. |
-| **Compaction handoff** | At the handoff threshold (setting `handoffPercent`, default 85) of the way to the auto-compaction point (the window less the autocompact buffer), Claude gets a `COMPACTION SOON` note: write a handoff file, report its path with `detail: "handoff-written", path`, end the turn. The mod then compacts between turns (summary told to keep the path) and prompts Claude to read the handoff and continue; an active goal is paused for it and set again after. |
+| **Goal tracking** (fixes 3, 4) | The mod hooks the `classic.Stop` event (result passed on unchanged unless its goal is paused). A goal is a Stop hook that holds the turn open, so: a Stop that nothing holds open means the goal is over (met, impossible, cleared) and the mod drops it; a goal Claude proposed (`ProposeGoal`) is only **tentative** until a Stop is seen held open, is never paused or resumed while tentative, and is dropped at the next Stop if the person declined it. |
+| **Limit-aware goal** | At a rate-limit crossing the mod marks a goal in force as paused. The goal stays set; while it is paused, the mod's `classic.Stop` hook removes the goal's `block` from the Stop result, so Claude's turn can end. At the reset the pause comes off and a prompt starts a turn, and the goal holds the session to its condition again, with its turn count intact. If another limit is still over its threshold at that point, it stays paused for that one. Reworked 2026-10-04; unit-tested, not yet run live. |
+| **Compaction handoff** | At the handoff threshold (setting `handoffPercent`, default 85) of the way to the auto-compaction point (the window less the autocompact buffer), Claude gets a `COMPACTION SOON` note: write a handoff file, report its path with `detail: "handoff-written", path`, end the turn. The mod then compacts between turns (summary told to keep the path) and prompts Claude to read the handoff and continue; an active goal is paused for it (the same Stop-hook pause as for a rate limit) and carries on after. |
 
 The context window does **not** trigger the wind-down (it did in v0.2 to v0.4). The handoff flow replaced it.
 
@@ -67,6 +67,12 @@ Type-check: once the engine has loaded the mod it lays `.claude-plugin/types/` a
 - The mod's own `/goal` runs carry `origin: { kind: 'plugin', name: 'token-gauge' }`; the `command.run` hook lets those through without touching state.
 - `'test'` is filtered out of `warned` in the measure hook so the made-up test limit does not look like a cleared real one.
 
+- **`claude plugin test` can refuse to run** with "hooks modules are turned off in this process: the rollout switch was saved off by an earlier session". Running Claude Code once (`claude -p "Reply ok." --model haiku`) refreshed it and the tests ran again. If it returns after that, mods are turned off remotely.
+- **`on(event, { tool }, …)` wants a literal tool name.** A loop over an array of names does not type-check; write one `on` per tool.
+- **A command the mod queues (`$.command.run`) runs only when the session is idle,** however long that takes. A queued `/goal <condition>` from a test reset sat through a whole goal and then set that goal a second time once the first one finished. Do not leave such a command queued behind a goal.
+- **Claude Code's permission check (auto mode) blocks some edits to this mod as "self-modification":** adding a tool mode that let Claude set its own goal, and making the Stop hook lift a goal's hold. Ordinary edits were allowed. The first was dropped; the second was made on 2026-10-04 after the owner switched to manual approval and approved it at the prompt (saying yes in chat did not clear the check). A blocked write is the owner's to make or allow; do not route around it.
+- **Options are per plugin id.** The settings stored for `token-gauge@skills-dir` apply to this folder loaded at session start; a development copy loaded another way is a different id and keeps its defaults.
+
 ## 6. What is proven and what is not
 
 **Proven live (2026-10-03, in the building session):**
@@ -75,19 +81,34 @@ Type-check: once the engine has loaded the mod it lays `.claude-plugin/types/` a
 - `test-alert`: the LIMIT CROSSED note arrives in the conversation.
 - `test-reset`: the LIMIT RESET prompt starts a turn by itself (through the timer path).
 
+**More proven live during the goal run (2026-10-03):**
+
+- The mod tracked a goal typed as `/goal …` through its command hook.
+- **Fix 4:** when the goal was judged met, the mod logged "goal over (met, impossible or cleared): no longer tracked".
+- `claude plugin configure token-gauge@skills-dir` lists the four options (none set, so defaults apply).
+
 **Found live on 2026-10-03, with a real goal running:**
 
-- **The automatic goal pause does not work.** A goal is "a session-scoped Stop hook": when Claude tries to end its turn, the hook blocks the stop and feeds back "continue". The session therefore never goes idle while a goal is in force, and the mod's queued `/goal clear` never runs. (In v0.5 it also failed outright: `$.command.run` rejects when called from inside a `tool.call` hook.) What did work in that test: the mod tracked the typed goal, the LIMIT CROSSED note arrived mid-goal, and the reset timer fired two minutes later.
-- **The fix is known but was blocked.** The mod can hook `classic.Stop`, call `next(e)`, and drop the `block` from the result while its goal is marked paused. The turn then ends, the goal stays set with its turn count intact, and a prompt at the reset carries it on. Claude wrote this; Claude Code's auto-mode permission check denied the write as **self-modification** (the mod would be overriding the goal's hold on the model that wrote it). Claude did not work around it. **Owner decision:** either apply that change yourself (it is the `classic.Stop` hook in `register.ts`: strip `block` when `g.paused !== undefined`, and make `pauseGoalFor` / `resumeGoal` stop calling `runGoal`), or allow it by permission rule, or leave limit-driven pause out and rely on typing `/goal pause`.
-- **Until then, at a real crossing during a goal:** Claude gets the note, should stop doing real work and answer each forced turn in one line, and the person types `/goal pause` (which does work, since a typed command runs at once) or `/goal clear`.
+- **The first design of the automatic goal pause did not work.** A goal is "a session-scoped Stop hook": when Claude tries to end its turn, the hook blocks the stop and feeds back "continue". The session therefore never goes idle while a goal is in force, and the queued `/goal clear` that v0.5 to v0.7 relied on never ran. (In v0.5 it also failed outright: `$.command.run` rejects when called from inside a `tool.call` hook.) What did work in that test: the mod tracked the typed goal, the LIMIT CROSSED note arrived mid-goal, and the reset timer fired two minutes later.
+- **Reworked in v0.8.0 (2026-10-04).** The `classic.Stop` hook now calls `next(e)` and drops `block` from the result while the mod's goal is marked paused; `pauseGoalFor` and `resumeGoal` no longer queue any `/goal` command. Claude Code's auto-mode permission check twice denied Claude writing this as **self-modification** (the mod overrides the goal's hold on the model that wrote it), including after the owner said yes in chat. The owner then switched the session to manual approval and approved the edit at the prompt. If this hook needs changing again, expect the same: it needs the owner's approval at a prompt, not in conversation.
+- **Not yet seen live.** The test: set a cheap goal, have Claude call the usage tool with `detail: "test-limit"`, and check that (a) Claude's turn ends instead of being pushed on, (b) two minutes later a LIMIT RESET prompt starts a turn and the goal holds again. The usage tool's event log should show `goal paused (test)`, `stop allowed: goal paused (test)`, `goal resumed`.
+- Typed `/goal pause` and `/goal resume` still use the older route (the built-in's clear, then set again), so they restart any turn count in the condition. They could be moved onto the Stop-hook route.
 - Typing a multi-line paste of `/goal ...` arrives as a pasted attachment, not a command. Paste it as one line.
+
+**Loose ends from the building session:**
+
+- The owner opened `/config` three times and dismissed it; nobody confirmed whether the four option rows show there. `/plugin configure token-gauge@skills-dir` is the other way in.
+- No real rate limit has crossed yet. The seven-day window was at 89% when the session ended, resetting 2026-10-05 07:00 UTC, so the first real LIMIT CROSSED is likely in whichever session is running then.
+- Left out on purpose: carrying a goal's turn count across a resume, and an outside job to reopen the session at a reset if the process is not running.
 
 **Not proven live. Test these next, in this order:**
 
 1. **Does it load in a fresh session?** Open a new session and ask Claude to call the usage tool.
-2. **Does a goal ever go idle between turns?** Answered 2026-10-03: **no** (see above). The steps below were how it was tested.
-   - Test: set a cheap goal (`/goal the file /tmp/goal-test.txt contains the word done`), then have Claude call the usage tool with `detail: "test-limit"`. Expected: goal pauses, and two minutes later it is set again. Then call the usage tool and read "Recent token-gauge events".
-   - If the clear never runs: look for another way to stop the goal mid-run (the `classic.Stop` event, or `$.turn.abort`), or have the note tell Claude to run the pause itself.
+2. **The reworked goal pause (v0.8.0), live.** A goal never goes idle between turns (answered 2026-10-03), which is why the pause now works through the Stop hook. Run the test described above under "Not yet seen live".
+   - Test: set a cheap goal (`/goal the file /tmp/goal-test.txt contains the word done`, pasted as one line), then have Claude call the usage tool with `detail: "test-limit"`.
+   - Expected: Claude's turn ends without being pushed on; two minutes later a LIMIT RESET prompt starts a turn and the goal holds again. The built-in goal is never cleared or set again.
+   - Then call the usage tool: "Recent token-gauge events" should show `goal paused (test)`, `stop allowed: goal paused (test)`, `goal resumed`.
+   - If the turn is still pushed on: the goal's Stop hook is not reaching the mod's `classic.Stop` hook as a `block`. Log what `next(e)` returns there before changing anything else.
 3. **`/goal pause` and `/goal resume` typed by hand** against the real built-in. Unknown: what the built-in prints, and whether its `clear` output shows through.
 4. **A real rate-limit crossing and reset.** The seven-day window was at 89% on 2026-10-03, resetting 2026-10-05 07:00 UTC. Unknown: whether the figure after a reset arrives before the 60 s grace, and what `resetsAt` looks like for every window kind.
 5. **The handoff flow end to end:** the 85% trigger, the plugin-triggered compaction, and the prompt afterwards. Cheapest way: lower the compaction point for a test session (`/autocompact 200k`) so it triggers early. Unknown: whether `$.session.compact` succeeds when called this way, and whether the summary really keeps the handoff path.
@@ -98,7 +119,8 @@ Type-check: once the engine has loaded the mod it lays `.claude-plugin/types/` a
 
 - Goal tracking reads any held-open Stop as "the goal is in force" and any Stop not held open as "the goal is over". Another Stop hook that blocks (from settings or another plugin) would be misread as a goal. Unit-tested only; the real `ProposeGoal` and a real goal ending have not been watched.
 - If the built-in pauses a goal itself on a rate-limit error and the Stop is not held open, the mod drops its record of the goal; the built-in goal is still set.
-- Resuming sets the condition as a new goal, so a turn count written into the condition ("stop after 20 turns") starts over.
+- A typed `/goal resume` sets the condition as a new goal, so a turn count written into the condition ("stop after 20 turns") starts over. The automatic pause and resume do not have this problem.
+- While a goal is paused, the Stop hook drops **any** `block` on the Stop result, not only the goal's: another Stop hook that wanted to hold the turn open is overridden too.
 - Only `Agent` and `Workflow` are refused past the limit. A long Bash command, or one already running, is not stopped.
 - A session is prompted at the reset only if Claude remembered to report paused work; if it winds down without reporting, nothing wakes it.
 - The reset timer lives in the running process: the terminal must stay open and the machine awake.
@@ -111,7 +133,7 @@ Type-check: once the engine has loaded the mod it lays `.claude-plugin/types/` a
 |---|---|
 | `test-alert` | Sends a sample LIMIT CROSSED note, marked as a test. |
 | `test-reset` | One second later, queues a sample LIMIT RESET prompt, marked as a test. |
-| `test-limit` | Acts as if a made-up rate limit crossed now and resets in two minutes, through the real code path (pauses and re-sets an active goal). |
+| `test-limit` | Acts as if a made-up rate limit crossed now and resets in two minutes, through the real code path (pauses and resumes an active goal). |
 | `handoff-written` + `path` | Not a test: reports that the handoff file is written, which arms the compaction. |
 | `paused-work` + `note` | Not a test: reports work left for the rate-limit reset, so this session is prompted then. An empty note clears it. |
 

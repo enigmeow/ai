@@ -34,7 +34,7 @@ export function notice(crossed: readonly Limit[], all: readonly Limit[], thresho
     'Subagents and workflows are refused until the limit resets.',
     pausedGoal === undefined
       ? 'If you are leaving work to resume at the reset, call the token-gauge usage tool with detail "paused-work" and note saying what; only then is this session prompted when the limit resets.'
-      : `The goal is marked paused and is set again when the limit resets, but its stop check may still push you to continue until it is cleared: if it does, do no further work, reply in one line each time, and tell the user to run /goal pause. The goal: ${pausedGoal}`,
+      : `The active goal is paused: when you end your turn you are not pushed to continue, and you are prompted to carry on with it when the limit resets. The goal: ${pausedGoal}`,
   ].filter(Boolean).join(' ')
 }
 

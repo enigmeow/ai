@@ -82,36 +82,50 @@ test('fix 3: a proposed goal is only tentative, and a declined one is dropped at
   expect(await usage($)).toContain(`Goal (in force): ${CONDITION}`)
 })
 
-test('a rate limit crossing marks the goal paused and its reset sets it again', async ($, on) => {
+test('a rate limit crossing pauses the goal: its hold on the turn is lifted, and the reset prompts it on', async ($, on) => {
   const NOW = Date.parse('2026-10-03T12:00:00Z')
   const clock = mock.clock(on, { now: NOW })
   const ran: string[] = []
-  const toasts: string[] = []
+  const prompts: string[] = []
 
-  on('ui.toast', (_, e) => {
-    toasts.push(e.text)
-
-    return { value: undefined }
-  })
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000 }, rateLimits: [] } }))
+  on('ui.toast', () => ({ value: undefined }))
   on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('prompt.submit', (_, e) => {
+    prompts.push(e.text)
+
+    return { text: e.text }
+  })
   on('command.run', { command: 'goal' }, (_, e) => {
     ran.push(e.args)
 
     return { text: '' }
   })
+  // The goal is never met in this test: its Stop hook always holds the turn open.
+  on('classic.Stop', () => ({ block: 'not yet met' }))
 
   await $.command.run({ command: 'goal', args: CONDITION, origin: { kind: 'composer' }, presentation: PRESENTATION } as never)
+  expect((await $.classic.Stop(STOP)).block).toBe('not yet met')
+
   await $.session.measure({
     context: { window: 200000, tokens: 40000, percent: 20 },
     rateLimits: [{ kind: 'five_hour', percentUsed: 92, resetsAt: '2026-10-03T13:00:00Z' }],
     changed: ['rateLimits'],
   })
-  await clock.advance(1000)
-  await clock.settle()
-  expect(ran).toEqual([CONDITION, 'clear'])
+
+  // Paused: the turn may end, and the built-in goal was neither cleared nor set again.
+  expect((await $.classic.Stop(STOP)).block).toBe(undefined)
+  expect(await usage($)).toContain('Goal paused (waiting for the five_hour rate limit to reset)')
+  expect(ran).toEqual([CONDITION])
 
   await clock.advance(62 * 60000)
   await clock.settle()
-  expect(ran).toEqual([CONDITION, 'clear', CONDITION])
-  expect(toasts).toContain('five_hour limit reset: goal resumed')
+  expect(prompts.length).toBe(1)
+  expect(prompts[0]).toContain('LIMIT RESET: the five_hour rate limit (five_hour)')
+  expect(prompts[0]).toContain(`The goal carries on: ${CONDITION}`)
+
+  // Resumed: the goal holds the turn open again, still tracked, and still never re-set.
+  expect((await $.classic.Stop(STOP)).block).toBe('not yet met')
+  expect(await usage($)).toContain(`Goal (in force): ${CONDITION}`)
+  expect(ran).toEqual([CONDITION])
 })

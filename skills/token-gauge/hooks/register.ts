@@ -77,21 +77,9 @@ async function wake($: EngineInterface, toast: string, text: string): Promise<vo
   )
 }
 
-/** Runs the built-in /goal with `args`, off the calling dispatch; this mod's own command hook lets it through. */
-function runGoal($: EngineInterface, args: string, what: string): void {
-  $.clock.after(300, () => {
-    void record($, `/goal ${what} queued`)
-    void $.command.run({ command: 'goal', args }).then(
-      () => record($, `/goal ${what} ran`),
-      (x: unknown) => record($, `/goal ${what} failed (${String(x).slice(0, 80)})`),
-    )
-  })
-}
-
 /**
- * Marks a goal in force as paused and queues the built-in's clear. KNOWN GAP: the queued clear runs only once
- * the session is idle, and a goal holds the turn open, so a goal in force is not actually stopped by this
- * (README §6). Answers the condition, or undefined when there was no goal to pause.
+ * Pauses a goal in force: the goal stays set, and this mod's Stop hook takes its hold off while it is paused,
+ * so the turn can end. Answers the condition, or undefined when there was no goal to pause.
  */
 async function pauseGoalFor($: EngineInterface, why: string): Promise<string | undefined> {
   const g = await read($, goal)
@@ -99,20 +87,20 @@ async function pauseGoalFor($: EngineInterface, why: string): Promise<string | u
   if (g === null || g.paused !== undefined || g.tentative) return undefined
 
   await update($, goal, () => ({ condition: g.condition, paused: why }))
-  runGoal($, 'clear', `clear (paused for ${why})`)
+  await record($, `goal paused (${why})`)
 
   return g.condition
 }
 
-/** Sets the paused goal again, as a new goal with the same condition, and says why. */
+/** Takes the pause off and starts a turn: the goal, still set, holds the session to its condition again. */
 async function resumeGoal($: EngineInterface, g: { condition: string }, toast: string, text: string): Promise<void> {
   await update($, goal, () => ({ condition: g.condition }))
-  await deliver($, toast, `${text} The goal paused for it is being set again: ${g.condition}`)
-  runGoal($, g.condition, 'set again')
+  await record($, 'goal resumed')
+  await wake($, toast, `${text} The goal carries on: ${g.condition}`)
 }
 
 /**
- * A rate limit reset. A goal paused for it is set again (unless another limit is still waited on); work Claude
+ * A rate limit reset. A goal paused for it carries on (unless another limit is still waited on); work Claude
  * said it left for the reset gets a prompt; a session with neither is told nothing but a toast.
  */
 async function afterReset($: EngineInterface, name: string, detail: string): Promise<void> {
@@ -222,7 +210,7 @@ function arm($: EngineInterface, name: string, at: number, now: number): void {
   )
 }
 
-/** Rate limits newly past the threshold: marks a goal in force as paused, and tells the model which limit it was. */
+/** Rate limits newly past the threshold: pauses a goal in force, and tells the model which limit it was. */
 async function onCrossed($: EngineInterface, crossed: readonly Limit[], all: readonly Limit[], suffix = ''): Promise<void> {
   const first = crossed[0]
   const paused = first === undefined ? undefined : await pauseGoalFor($, first.name)
@@ -395,23 +383,33 @@ export const register: Register = (on, options) => {
     return r
   })
 
-  // Observes the Stop event and passes its result on unchanged. The goal is a Stop hook that holds the turn open
-  // until its condition is met: a Stop held open confirms a proposed goal is in force, and a Stop nothing holds
-  // open means the goal is over (met, judged impossible, cleared, or a proposal declined), so it is dropped.
+  // The goal is a Stop hook that holds the turn open until its condition is met. Paused, its hold is taken off
+  // here, so the turn ends and the goal stays set (owner's decision, 2026-10-04); in force, a Stop held open
+  // confirms a proposed goal, and a Stop nothing holds open means the goal is over (met, judged impossible,
+  // cleared, or a proposal declined), so it is no longer tracked.
   on('classic.Stop', async ($, e, next) => {
     const r = await next(e)
     const g = await read($, goal)
 
-    if (g === null || g.paused !== undefined) return r
+    if (g === null) return r
 
     if (r.block === undefined) {
-      await update($, goal, () => null)
-      await record($, g.tentative ? 'proposed goal not in force: dropped' : 'goal over (met, impossible or cleared): no longer tracked')
-    } else if (g.tentative) {
-      await update($, goal, () => ({ condition: g.condition }))
+      if (g.paused === undefined) {
+        await update($, goal, () => null)
+        await record($, g.tentative ? 'proposed goal not in force: dropped' : 'goal over (met, impossible or cleared): no longer tracked')
+      }
+
+      return r
     }
 
-    return r
+    if (g.tentative) await update($, goal, () => ({ condition: g.condition }))
+    if (g.paused === undefined) return r
+
+    await record($, `stop allowed: goal paused (${g.paused})`)
+
+    const { block: _held, ...rest } = r
+
+    return rest
   })
 
   // A compaction that comes by another road (the threshold, /compact) still carries the handoff's path in its summary.
@@ -451,7 +449,7 @@ export const register: Register = (on, options) => {
 
     if (crossed.length > 0) await onCrossed($, crossed, all)
 
-    // A rate limit seen back under the threshold before its timer ran: the paused goal set again, or a prompt.
+    // A rate limit seen back under the threshold before its timer ran: the paused goal carries on, or a prompt.
     for (const name of cleared) await afterReset($, name, `is back to ${Math.round(all.find(l => l.name === name)?.percent ?? 0)}% used`)
 
     await onContext($, e.context.percent)

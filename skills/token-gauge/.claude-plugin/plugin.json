@@ -1,6 +1,6 @@
 {
   "name": "token-gauge",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Gives Claude a tool to read its own context fill, rate-limit windows and session cost; tells Claude when a rate limit crosses a threshold, refuses heavy tool calls past it, and prompts a session with paused work at the reset; adds /goal pause and /goal resume and pauses a goal at a rate limit; and before a compaction has Claude write itself a handoff, compacts, and continues.",
   "types": "./types/index.d.ts",
   "userConfig": {
