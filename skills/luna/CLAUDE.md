@@ -33,6 +33,7 @@ Edit a copy elsewhere and copy it back once it passes: where this folder is link
 - **Never hook `tool.call` or `tool.run` without naming a tool.** That turns off features such as live output for every tool. Asks are noticed through `classic.PermissionRequest` and settled by `tool.run` on Bash, `classic.PostToolUse`, or the end of the turn.
 - **The store depends on where the mod was loaded from.** Sessions using `--plugin-dir` and sessions using `~/.claude/skills` do not meet.
 - **The cattery is one shared record.** Change it only through `changeCattery`, which tries again when another session wrote first.
+- **`home: null` means two things.** With `from`, the cat is at the rescue; without it, a kitten waiting for a project.
 - **Founders have `born: 0`.** They count as grown whatever the clock says; the test clock starts near zero.
 - **`Math.random` cannot be replaced in tests.** Play and births use `dice`, seeded from the session id and start time, so a test can choose a session with the outcome it needs.
 - **`/clear` raises `session.end` but no `session.start`**, so the record keeps the id it started with.

@@ -6,7 +6,7 @@ import {
   ART, CLIMB, KITTEN_WIDTH, LINES, STROLL, STROLL_WIDTH, TROUBLE, WIDTH, catRows, guestRows, isGoodNews, kittenRows, paint, planClimb, planWalk,
 } from './cat'
 import {
-  answered, ask, currentMode, describe, family, hasGuests, kittenNames, join, keyOf, leave, meet, myCat, nameCat, rest, roomFor,
+  answered, ask, bringHome, currentMode, describe, family, hasGuests, kittenNames, join, keyOf, leave, meet, myCat, nameCat, rescue, rest, roomFor,
   setMode, share, shoo, typed,
 } from './society'
 import { cardOf, newFounder } from './cattery'
@@ -32,55 +32,65 @@ const REMARK_EVERY = 10 * 60_000
 const REMARK_LENGTH = 60
 
 const HINT = 'She tilts her head. Type /luna help to see what she knows.'
+// A screenful at most: the details are a topic each.
 const HELP = [
-  'Luna and friends: a cat for each project, beside your prompt',
+  '/pet, /feed              or click her to pet her',
+  '/luna walk, climb        send her exploring',
+  '/luna hide, show         send her away, bring her back',
+  '/luna status             treats, pets, and what is on or off',
+  '/luna friends            who else is around',
+  '/luna family             parents, kittens and coats',
+  '/luna name Old New       rename a cat',
+  '/luna rescue             every cat who is in no open session',
+  '/luna adopt Name         bring one home to this project',
+  '/luna roam|sound|talk on|off',
+  '/luna visits on|news|off',
   '',
-  'Commands',
-  '  /pet                  pet her (she purrs; brings her back if hidden)',
-  '  /feed                 give her a fish',
-  '  /luna walk            stroll along the prompt and back',
-  '  /luna climb           explore up over the conversation',
-  '  /luna status          treats, pets, hunger, and what is on or off',
-  '  /luna hide, show      send her away, bring her back',
-  '  /luna roam on|off     wandering on her own',
-  '  /luna sound on|off    purrs and meows',
-  '  /luna talk on|off     remarks about the conversation',
-  '  /luna friends         who else is around, and how they get on',
-  '  /luna family          parents, kittens and coats',
-  '  /luna name Old New    rename a cat or kitten',
-  '  /luna visits on|news|off   all visits, only useful ones, or none',
-  '  /luna help            this list (so does /luna alone)',
-  '',
-  'Mouse',
-  '  Point at her and she watches. Click to pet her, even mid-climb.',
-  '  Click a visitor to send it home.',
-  '',
-  'On her own',
-  '  Plays with yarn while Claude works.',
-  '  Pounces when a commit or test run succeeds; puffs up when a command fails.',
-  '  Naps after about 4 quiet minutes and stretches when you return.',
-  '  Chats every few minutes. Wanders at most every 5 to 10 minutes, when it is quiet.',
-  '  Gets hungry 4 hours after a meal; full after 3 treats in 10 minutes.',
-  '  Meows when a task of 2 minutes or more finishes.',
-  '  Suggests a stretch after about an hour without a 10-minute break.',
-  '',
-  'Visitors',
-  '  Cats from your other sessions on this computer come to the one you typed in last.',
-  '  A session needing a yes, or asking a question, sends its cat after 30 seconds.',
-  '  She taps after a minute and a half, and yowls after three.',
-  '  If Claude ended with a question she comes after 2 minutes, more politely.',
-  '  A finished session sends its cat through once.',
-  '  About once an hour, when it is quiet, one drops by to play, nap or steal a fish.',
-  '',
-  'Kittens',
-  '  Every cat has real coat genes. Open a project that has no cat, and a mother from',
-  '  another project brings a kitten and leaves it there. It is small for a week.',
-  '  A female and a male who become good friends may also have a litter the day after',
-  '  a nap. Those kittens stay with their mother until a project needs one.',
-  '',
-  'Talking uses AI: at most once every 10 minutes, part of your last message and',
-  "Claude's reply goes to Claude Haiku, which adds a little usage. Everything else is free.",
+  'More: /luna help habits, visitors, kittens, rescue or talk',
 ].join('\n')
+const TOPICS: Record<string, string> = {
+  habits: [
+    'On her own',
+    '  Plays with yarn while Claude works.',
+    '  Pounces when a commit or test run succeeds; puffs up when a command fails.',
+    '  Naps after about 4 quiet minutes and stretches when you return.',
+    '  Chats every few minutes. Wanders at most every 5 to 10 minutes, when it is quiet.',
+    '  Gets hungry 4 hours after a meal; full after 3 treats in 10 minutes.',
+    '  Meows when a task of 2 minutes or more finishes.',
+    '  Suggests a stretch after about an hour without a 10-minute break.',
+    '  Point at her and she watches. Click to pet her, even mid-climb.',
+  ].join('\n'),
+  visitors: [
+    'Visitors',
+    '  Cats from your other sessions on this computer come to the one you typed in last.',
+    '  A session needing a yes, or asking a question, sends its cat after 30 seconds.',
+    '  She taps after a minute and a half, and yowls after three.',
+    '  If Claude ended with a question she comes after 2 minutes, more politely.',
+    '  A finished session sends its cat through once.',
+    '  About once an hour, when it is quiet, one drops by to play, nap or steal a fish.',
+    '  Click a visitor to send it home.',
+    '  /luna visits news keeps only the useful visits; off stops them all.',
+  ].join('\n'),
+  kittens: [
+    'Kittens',
+    '  Every cat has real coat genes. Open a project that has no cat, and a mother from',
+    '  another project brings a kitten and leaves it there. It is small for a week.',
+    '  A female and a male who become good friends may also have a litter the day after',
+    '  a nap. Those kittens stay with their mother until a project needs one.',
+  ].join('\n'),
+  rescue: [
+    'Cat rescue',
+    '  Cats are never deleted. /luna rescue lists all who are in no open session.',
+    '  /luna adopt Name moves one in here. The cat who lived here goes to the rescue,',
+    '  and can be adopted back. Luna stays in her own project.',
+  ].join('\n'),
+  talk: [
+    'Talking',
+    '  Her remarks use AI: at most once every 10 minutes, part of your last message and',
+    "  Claude's reply goes to Claude Haiku, which adds a little usage.",
+    '  /luna talk off stops it. Everything else is free.',
+  ].join('\n'),
+}
 const VOICE = [
   "You are a playful little cat who sits beside a programmer's prompt.",
   'Make one short remark about the exchange you are shown: warm, funny, in character, at most 9 words.',
@@ -316,7 +326,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'feed', description: 'Give Luna the cat a treat' })
     await $.command.register({
       name: 'luna',
-      description: 'Luna the cat: help, family, name, friends, walk, climb, status, hide, show, roam|sound|talk on|off',
+      description: 'Luna the cat: help, family, name, rescue, adopt, friends, walk, climb, status, hide, show, roam|sound|talk on|off',
     })
     $.clock.every(TICK, () => void tick($).catch(() => undefined))
     $.clock.every(MEET, () => void mingle($).catch(() => undefined))
@@ -342,6 +352,9 @@ export const register: Register = on => {
   on('command.run', { command: 'luna' }, async ($, e) => {
     const word = e.args.trim().toLowerCase()
     if (word === '' || word === 'help') return { text: HELP, isTextDisplayOnly: true }
+    if (word.startsWith('help ')) {
+      return { text: TOPICS[word.slice(5).trim()] ?? HELP, isTextDisplayOnly: true }
+    }
     await typed($)
     if (word === 'family') return { text: await family($), isTextDisplayOnly: true }
     if (word === 'name' || word.startsWith('name ')) {
@@ -349,6 +362,22 @@ export const register: Register = on => {
       const to = words.pop()
       const from = words.join(' ')
       const text = from && to ? await nameCat($, from, to) : 'Try /luna name Pixel Moonpie.'
+
+      return { text, isTextDisplayOnly: true }
+    }
+    if (word === 'rescue') return { text: await rescue($), isTextDisplayOnly: true }
+    if (word === 'adopt' || word.startsWith('adopt ')) {
+      const name = e.args.trim().split(/\s+/).slice(1).join(' ')
+      if (name === '') return { text: 'Who? /luna rescue shows them all.', isTextDisplayOnly: true }
+      const { isDone, text } = await bringHome($, name)
+      if (isDone) {
+        if (isAway) await hide($, false)
+        await goHome($)
+        mood = 'idle'
+        line = ''
+        fedAt = Number((await $.store.get(keyOf('fedAt'))) ?? (await $.clock.now()))
+        await show($)
+      }
 
       return { text, isTextDisplayOnly: true }
     }

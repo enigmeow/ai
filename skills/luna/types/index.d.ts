@@ -35,6 +35,10 @@ export type Resident = {
   generation: number
   born: number
   home: string | null
+  // Where it lived before another cat was adopted in its place. It waits at the rescue.
+  from?: string
+  // When a session last had it.
+  seen?: number
 }
 export type Cattery = { cats: Resident[] }
 

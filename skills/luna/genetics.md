@@ -272,7 +272,8 @@ These rules belong to the mod, not to biology ([`hooks/cattery.ts`](hooks/catter
 - **A mother rests** for three days between litters.
 - **At most six kittens** wait for homes at once.
 - **Kittens are small** for seven days, and cannot be parents until then.
-- **A cat with a home keeps it.** A second session in the same project gets a founder, not a kitten.
+- **A cat with a home keeps it**, unless you adopt another in its place. A second session in the same project gets a founder, not a kitten.
+- **Cats at the rescue** have no kittens until they are adopted, and new projects do not get them.
 
 Name, temperament and friendships are not inherited. A grumpy father may have the sweetest daughter.
 

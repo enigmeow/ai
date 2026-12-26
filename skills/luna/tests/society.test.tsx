@@ -379,3 +379,43 @@ test('a nap between good friends can lead to a litter', async ($, on) => {
   expect((await at.run('family')).text).toContain('Luna is expecting!')
   await ui.unmount()
 })
+
+test('adoption: the cat walks in, moves in, and the other can come back', async ($, on) => {
+  const cats = ['ai#0', 'web#0', 'old#0', 'open#0'].reduce<Resident[]>((all, home) => [...all, newFounder(all, home)], [])
+  const [, web, old, open] = cats as [Resident, Resident, Resident, Resident]
+  const at = await world($, on, '/x/web', { cattery: { cats }, [`treats:${old.id}`]: 7 })
+  const { db, other, pals, pass, run, mine } = at
+  const ui = await $.ui.mount(CELL as never)
+  const has = async (key: string) => (await ui.find({ key })) !== undefined
+  pals.push(other('open', { cat: cardOf(open) }))
+  await pass(4)
+  expect(mine().cat.name).toBe(web.name)
+  const listed = (await run('rescue')).text
+  expect(listed).toContain(old.name)
+  expect(listed).not.toContain(open.name)
+  expect((await run('adopt')).text).toContain('Who?')
+  expect((await run(`adopt ${open.name}`)).text).toContain('busy')
+  expect(mine().cat.name).toBe(web.name)
+
+  expect((await run(`adopt ${old.name}`)).text).toContain(`${old.name} is moving in. ${web.name} is at the rescue`)
+  expect(mine().cat.name).toBe(old.name)
+  expect(await has('luna')).toBe(false)
+  await pass(8)
+  expect(await has('luna')).toBe(true)
+  expect(await has('guest-delivery')).toBe(false)
+  expect((await run('status')).text).toContain(`${old.name} has had 7 treats`)
+  expect((await run('rescue')).text).toContain(web.name)
+
+  // It is home for good: a restart finds the same cat, and nobody walks in.
+  await $.session.end({ reason: 'prompt_input_exit', sessionId: 'me', resume: {} } as never)
+  expect(db.get('cattery').cats.find((cat: Resident) => cat.id === old.id).seen).toBe(at.clock.now())
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await pass(4)
+  expect(mine().cat.name).toBe(old.name)
+  expect(await has('guest-delivery')).toBe(false)
+  await run(`adopt ${web.name}`)
+  await pass(8)
+  expect(mine().cat.name).toBe(web.name)
+  expect(db.get('cattery').cats.length).toBe(4)
+  await ui.unmount()
+})

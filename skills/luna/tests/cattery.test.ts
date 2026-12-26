@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import {
-  EMPTY, EXPECTING_FOR, GROWN_AT, LUNA, MOST_BORN, MOST_WAITING, canMate, cardOf, familyText, isExpecting,
-  isMarvel, kittensOf, mate, newFounder, projectName, rename, settle,
+  EMPTY, EXPECTING_FOR, GROWN_AT, LUNA, MOST_BORN, MOST_WAITING, adopt, canMate, cardOf, familyText, isExpecting,
+  isMarvel, kittensOf, mate, newFounder, projectName, rename, rescueText, settle, touch,
 } from '../hooks/cattery'
 import { furOf } from '../hooks/coat'
 import { coatName, founder, phenotypeOf, rngFrom, sexOf } from '../hooks/genes'
@@ -196,4 +196,67 @@ test('founders match Catopia, gene for gene', () => {
     '00 22 01 00 00 22 00 11 11 10 XX 11|cinnamon ticked tabby longhair',
     '01 00 10 00 01 22 00 01 10 2 XY 00|red silver ticked tabby',
   ])
+})
+
+const done = (result: Cattery | string): Cattery => {
+  if (typeof result === 'string') throw new Error(result)
+  return result
+}
+
+test('adoption: she moves in, he goes to the rescue, and nobody is lost', () => {
+  const held = strangers(['ai#0', 'web#0', 'old#0'])
+  const [, web, old] = held.cats as [Resident, Resident, Resident]
+  const after = done(adopt(held, old.name.toUpperCase(), 'web#0', [web.id], NOW))
+  expect(after.cats.length).toBe(3)
+  expect(after.cats.find(cat => cat.id === old.id)).toEqual({ ...old, home: 'web#0' })
+  expect(after.cats.find(cat => cat.id === web.id)).toEqual({ ...web, home: null, from: 'web#0' })
+  expect(settle(after, 'web#0', NOW, rngFrom(5)).cat.id).toBe(old.id)
+  expect(rescueText(after, [LUNA, old.id], 'web#0', NOW)).toContain('At the rescue')
+
+  // A cat at the rescue is not handed to the next new project, nor counted as a waiting kitten.
+  const next = settle(after, 'new#0', NOW, rngFrom(5))
+  expect(next.cat.id === web.id).toBe(false)
+  // The home left behind gets another cat, who is not mistaken for the first.
+  const alone = { cats: after.cats.filter(cat => cat.id !== LUNA) }
+  const stranger = newFounder(alone.cats, 'old#0')
+  expect(stranger.id).toBe('founder:old#0~2')
+  expect(alone.cats.some(cat => cat.name === stranger.name)).toBe(false)
+
+  const back = done(adopt(after, web.name, 'web#0', [old.id], NOW))
+  expect(back.cats.find(cat => cat.id === web.id)).toEqual(web)
+  expect(back.cats.find(cat => cat.id === old.id)?.from).toBe('web#0')
+})
+
+test('adoption: who cannot be adopted, and why', () => {
+  const held = strangers(['ai#0', 'web#0', 'old#0'])
+  const [, web, old] = held.cats as [Resident, Resident, Resident]
+  const unborn = { ...old, id: 'k', name: 'Soon', dam: LUNA, home: null, born: NOW + DAY }
+  const why = (name: string, home = 'web#0', busy: string[] = []) => adopt({ cats: [...held.cats, unborn] }, name, home, busy, NOW)
+  expect(why('Nobody')).toBe('There is no cat called Nobody.')
+  expect(why('Soon')).toBe('There is no cat called Soon.')
+  expect(why(web.name)).toBe(`${web.name} lives here already.`)
+  expect(why('Luna')).toBe('Luna is not up for adoption.')
+  expect(why(old.name, 'ai#0')).toContain('Luna lives here, and stays.')
+  expect(why(old.name, 'web#0', [old.id])).toContain('busy in another open session')
+})
+
+test('the rescue lists every cat who is in no open session, once', () => {
+  const held = strangers(['ai#0', 'web#0', 'old#0', 'nap#0'])
+  const [, web, old, nap] = held.cats as [Resident, Resident, Resident, Resident]
+  expect(rescueText(held, held.cats.map(cat => cat.id), 'web#0', NOW)).toContain('is empty')
+  const kitten = { ...old, id: 'k', name: 'Tiny', dam: LUNA, sire: old.id, home: null, born: NOW - DAY }
+  let all: Cattery = { cats: [...held.cats, kitten, { ...kitten, id: 'u', name: 'Unborn', born: NOW + DAY }] }
+  all = touch(touch(all, old.id, NOW - 120 * DAY), nap.id, NOW - 2 * DAY)
+  const text = rescueText(all, [web.id], 'web#0', NOW)
+  const at = (word: string) => text.indexOf(word)
+  expect(text).toContain('4 cats')
+  expect(text).toContain('lives in old, seen 4 months ago')
+  expect(text).toContain('lives in nap, seen 2 days ago')
+  expect(text).toContain(`child of Luna and ${old.name}`)
+  expect(at('Strays') < at(old.name) && at(old.name) < at('Kittens waiting')).toBe(true)
+  expect(at('Tiny') < at('Asleep') && at('Asleep') < at(nap.name)).toBe(true)
+  expect(text).not.toContain('Unborn')
+  expect(text).not.toContain(`  ${web.name} `)
+  expect(text).toContain(`/luna adopt ${old.name} brings`)
+  expect(rescueText(all, [LUNA], 'ai#0', NOW)).toContain('Luna stays here')
 })

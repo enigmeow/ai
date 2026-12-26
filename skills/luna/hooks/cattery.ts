@@ -12,6 +12,7 @@ export const MOST_WAITING = 6
 export const MOST_BORN = 3
 const FRIENDS = 4
 const RIVALS = -4
+const STRAY_AFTER = 30 * DAY
 // Half siblings and closer are not paired off.
 const CLOSE_KIN = 0.125
 
@@ -98,8 +99,10 @@ const strangersGenes = (seed: number, sex: 'female' | 'male' | undefined): Genom
 }
 
 export const newFounder = (cats: readonly Resident[], home: string): Resident => {
-  const id = `founder:${home}`
-  const seed = hash(home)
+  // An earlier stranger from here may have been adopted elsewhere.
+  let id = `founder:${home}`
+  for (let count = 2; cats.some(cat => cat.id === id); count += 1) id = `founder:${home}~${count}`
+  const seed = hash(id.slice('founder:'.length))
   const base = { id, dam: null, sire: null, generation: 0, born: 0, home }
   if (home === LUNAS_HOME) return { ...base, name: 'Luna', temper: 'bold', genome: LUNAS_GENES }
   const [project = home, litter = '0'] = home.split(/#(?=\d+$)/)
@@ -171,7 +174,7 @@ export const settle = (
   return { cattery: { cats: [...held.cats, cat] }, cat }
 }
 
-const waiting = (held: Cattery): Resident[] => held.cats.filter(cat => cat.home === null)
+const waiting = (held: Cattery): Resident[] => held.cats.filter(cat => cat.home === null && cat.from === undefined)
 
 export const kittensOf = (held: Cattery, dam: string, now: number): Resident[] =>
   waiting(held).filter(cat => cat.dam === dam && isBorn(cat, now))
@@ -214,13 +217,76 @@ export const mate = (held: Cattery, a: string, b: string, now: number, rng: Rng)
   return { cats }
 }
 
+export const touch = (held: Cattery, id: string, now: number): Cattery =>
+  ({ cats: held.cats.map(cat => (cat.id === id ? { ...cat, seen: now } : cat)) })
+
+const findCat = (held: Cattery, name: string): Resident | undefined =>
+  held.cats.find(cat => cat.name.toLowerCase() === name.toLowerCase())
+
+const placeOf = (home: string): string => home.replace(/#\d+$/, '')
+
+// The cat moves in and whoever lived here goes to the rescue. Or why not.
+export const adopt = (
+  held: Cattery, name: string, home: string, busy: readonly string[], now: number,
+): Cattery | string => {
+  const cat = findCat(held, name)
+  if (cat === undefined || !isBorn(cat, now)) return `There is no cat called ${name}.`
+  if (cat.home === home) return `${cat.name} lives here already.`
+  const keeper = held.cats.find(one => one.id === LUNA)?.name ?? 'Luna'
+  if (home === LUNAS_HOME) return `${keeper} lives here, and stays. Adopt ${cat.name} from another project.`
+  if (cat.id === LUNA) return `${keeper} is not up for adoption.`
+  if (busy.includes(cat.id)) return `${cat.name} is busy in another open session.`
+  return {
+    cats: held.cats.map(one => {
+      if (one.home === home) return { ...one, home: null, from: home }
+      if (one.id !== cat.id) return one
+      const { from: _, ...rest } = one
+      return { ...rest, home }
+    }),
+  }
+}
+
+const ago = (now: number, seen: number): string => {
+  const days = Math.floor((now - seen) / DAY)
+  if (days < 1) return 'today'
+  if (days < 60) return days === 1 ? 'yesterday' : `${days} days ago`
+  return days < 730 ? `${Math.floor(days / 30)} months ago` : `${Math.floor(days / 365)} years ago`
+}
+
+// Every cat who is in no open session.
+export const rescueText = (held: Cattery, busy: readonly string[], home: string, now: number): string => {
+  const here = held.cats.filter(cat => isBorn(cat, now) && !busy.includes(cat.id) && cat.home !== home)
+  if (here.length === 0) return 'The cat rescue is empty: every cat is in an open session.'
+  const isStray = (cat: Resident) => cat.home !== null && cat.seen !== undefined && now - cat.seen >= STRAY_AFTER
+  const nameOf = (id: string | null) => held.cats.find(cat => cat.id === id)?.name ?? 'a stranger'
+  const line = (cat: Resident): string => {
+    const seen = cat.seen === undefined ? '' : `, seen ${ago(now, cat.seen)}`
+    const where = cat.home !== null ? `lives in ${placeOf(cat.home)}${seen}`
+      : cat.from !== undefined ? `from ${placeOf(cat.from)}${seen}`
+      : `child of ${nameOf(cat.dam)} and ${nameOf(cat.sire)}`
+    return `  ${cat.name.padEnd(13)}${sexOf(cat.genome)}, ${cardOf(cat).coat}, ${cat.temper}; ${where}`
+  }
+  const text = [`Cat rescue: ${here.length === 1 ? '1 cat' : `${here.length} cats`} would love to meet you`]
+  const section = (title: string, cats: Resident[]) => {
+    if (cats.length > 0) text.push('', title, ...cats.map(line))
+  }
+  section('At the rescue', here.filter(cat => cat.from !== undefined))
+  section('Strays, not seen for 30 days', here.filter(isStray))
+  section('Kittens waiting for a project', here.filter(cat => cat.home === null && cat.from === undefined))
+  section('Asleep at home', here.filter(cat => cat.home !== null && !isStray(cat)))
+  const first = here.find(cat => cat.id !== LUNA)
+  if (first === undefined) text.push('', `${nameOf(LUNA)} is not up for adoption.`)
+  else if (home === LUNAS_HOME) text.push('', `${nameOf(LUNA)} stays here, so adopt from a session in another project.`)
+  else text.push('', `/luna adopt ${first.name} brings one home to this project.`)
+  return text.join('\n')
+}
+
 // A new name, or why not.
 export const rename = (held: Cattery, from: string, to: string, now: number): Cattery | string => {
-  const find = (name: string) => held.cats.find(cat => cat.name.toLowerCase() === name.toLowerCase())
-  const cat = find(from)
+  const cat = findCat(held, from)
   if (cat === undefined || !isBorn(cat, now)) return `There is no cat called ${from}.`
   if (!/^[A-Za-z][A-Za-z0-9'-]{0,11}$/.test(to)) return 'A name is one word: up to 12 letters, digits, - or \'.'
-  const other = find(to)
+  const other = findCat(held, to)
   if (other !== undefined && other.id !== cat.id) return `There is already a cat called ${other.name}.`
   return { cats: held.cats.map(one => (one.id === cat.id ? { ...one, name: to } : one)) }
 }
@@ -230,7 +296,8 @@ export const familyText = (held: Cattery, id: string, now: number): string => {
   if (cat === undefined) return 'No family yet.'
   const nameOf = (one: string | null) => held.cats.find(other => other.id === one)?.name
   const line = (one: Resident) => {
-    const where = one.home !== null ? `lives in ${one.home.replace(/#\d+$/, '')}${isGrown(one, now) ? '' : ', still small'}`
+    const where = one.home !== null ? `lives in ${placeOf(one.home)}${isGrown(one, now) ? '' : ', still small'}`
+      : one.from !== undefined ? 'at the rescue'
       : isGrown(one, now) ? 'grown, waiting for a project' : `kitten, ${Math.floor((now - one.born) / DAY)} days old`
     return `  ${one.name.padEnd(13)}${sexOf(one.genome)}, ${cardOf(one).coat}; ${where}${isMarvel(one) ? '\n    A MALE CALICO! About one kitten in 2,000 or rarer.' : ''}`
   }

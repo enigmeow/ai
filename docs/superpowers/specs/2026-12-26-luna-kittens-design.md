@@ -24,3 +24,12 @@ Real genetics and real kittens for the cats of each project. It should feel like
 ## Checks
 
 The port was compared with the C# engine over four seeds and twelve generations: 3,825 lines of genes, coat names and kinship, all equal (kinship to within rounding). The engine's own tests are mirrored in `tests/genes.test.ts`.
+
+## Cat rescue
+
+Approved in conversation on 2026-12-26, after the owner asked for a way to see and adopt cats who are in no active session.
+
+- `/luna rescue` lists every such cat: at the rescue, strays not seen for 30 days, kittens waiting, and asleep at home. "Seen" is recorded from this version on.
+- `/luna adopt Name` moves that cat into this project. The cat who lived here goes to the rescue; nobody is deleted.
+- Luna stays in her own project. Cats in open sessions cannot be adopted.
+- New projects still get kittens or strangers. Cats at the rescue wait to be chosen.

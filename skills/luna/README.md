@@ -16,11 +16,13 @@ She plays with yarn while Claude works, pounces when a commit or test run succee
 |---|---|
 | `/pet` | Pet her |
 | `/feed` | Give her a fish |
-| `/luna help` | Everything she does |
+| `/luna`, `/luna help` | A short list of commands. `/luna help habits`, `visitors`, `kittens`, `rescue` or `talk` says more |
 | `/luna walk`, `/luna climb` | Stroll along the prompt, or explore up over the conversation |
 | `/luna status` | Treats, pets, hunger, and settings |
 | `/luna family` | Parents, kittens and coats |
 | `/luna name Old New` | Rename a cat or kitten |
+| `/luna rescue` | Every cat who is in no open session |
+| `/luna adopt Name` | Bring one home to this project |
 | `/luna friends` | Who else is around, and how they get on |
 | `/luna visits on\|news\|off` | All visits, only useful ones, or none |
 | `/luna hide`, `/luna show` | Send her away, bring her back |
@@ -53,6 +55,12 @@ Every cat has a full set of coat genes: tabby, tortoiseshell, points, silver, di
 - **The rare one.** A male calico turns up in fewer than one birth in 2,000, and is announced.
 
 [How the genetics work](genetics.md) explains the genes, the odds, and what Luna can pass on. None of it makes a model call.
+
+## Cat rescue
+
+Cats are never deleted, even when you never open their project again. `/luna rescue` lists every cat who is in no open session: those at the rescue, strays not seen for 30 days, kittens waiting for a project, and cats asleep at home.
+
+`/luna adopt Tofu` brings Tofu home to this project, with the same coat, family, friends and treats. The cat who lived here goes to the rescue and can be adopted back. The adopted cat's old project gets another cat when you next open it. Luna stays in her own project, and cats in open sessions cannot be adopted.
 
 ## Good to know
 

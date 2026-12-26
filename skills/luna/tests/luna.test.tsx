@@ -137,6 +137,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
         expect(text).toContain(word)
       }
     }
+    // It fits on a small screen, and so does each topic it names.
+    const help = (await run('')).text ?? ''
+    const topics = help.split('/luna help ')[1]?.split(/, | or /) ?? []
+    expect(topics.length).toBe(5)
+    for (const text of [help, ...(await Promise.all(topics.map(async (topic: string) => (await run(`help ${topic}`)).text)))]) {
+      const lines = (text ?? '').split('\n')
+      expect(lines.length <= 14 && lines.every((line: string) => line.length <= 86)).toBe(true)
+    }
+    expect(new Set(await Promise.all(topics.map(async (topic: string) => (await run(`help ${topic}`)).text))).size).toBe(5)
+    expect((await run('help nonsense')).text).toBe(help)
     expect((await run('juggle')).text).toMatch(/luna help/)
     expect(await ui.find({ key: 'luna' })).toBeDefined()
 
