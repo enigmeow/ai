@@ -11,7 +11,7 @@ const ASKS: readonly [Exclude<Heard, 'unsure'>, readonly string[]][] = [
   ['scold', words('no bad naughty')],
   ['feed', words('hungry treat treats fish snack snacks food eat dinner breakfast feed')],
   ['sleep', words('sleep sleepy nap bed bedtime goodnight night')],
-  ['play', words('play chase pounce zoom zoomies yarn catch playtime')],
+  ['play', words('play run jump chase pounce zoom zoomies yarn catch playtime')],
   ['explore', words('explore climb wander stroll roam walk adventure')],
   ['home', words('home down')],
   ['come', words('come here pspsps psps pspspsps')],
@@ -21,10 +21,11 @@ const ASKS: readonly [Exclude<Heard, 'unsure'>, readonly string[]][] = [
 const SMALL_WORDS = words(
   "oh ok okay on over to from there up go get have want wanna do some time for now please then let us let's lets "
   + "me my i you you're your are is it it's a an the and or so very such little girl boy baby cat who who's whos "
-  + 'with sit lap again more where what up sup doing how',
+  + 'with sit lap again more where what up sup doing how at of in by near back can could like take cat will would be stay '
+  + 'little bit while around about big old silly lazy fluffy soft happy fun',
 )
 // Where she may go. These are words of work too, so they count only after one of the openers.
-const PLACES = words('screen window whole all around across side edge corner top bottom left right outside this')
+const PLACES = words('screen window whole all around across side edge corner top bottom left right middle high higher outside this that run jump')
 const OPENERS = words("go come play explore climb wander stroll roam walk chase get let's lets")
 const POLITE = words('hey hi hello ok okay oh now please good girl boy')
 const KNOWN = new Set([...ASKS.flatMap(([, them]) => them), ...SMALL_WORDS, ...PLACES])
@@ -32,6 +33,15 @@ const ANY_CAT = ['kitty', 'kitten']
 const LONGEST = 90
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// "Go play over there", "can you climb to the top": said to the cat, and not about it.
+const isOrder = (said: readonly string[], isNameFirst: boolean): boolean => {
+  const at = said.findIndex(word => !POLITE.includes(word))
+  const [first = '', second = '', third = ''] = said.slice(at < 0 ? said.length : at)
+  if (['can', 'could', 'will', 'would'].includes(first)) return second === 'you' && OPENERS.includes(third)
+  if (first === 'run' || first === 'jump') return isNameFirst && ['around', 'across'].includes(second)
+  return OPENERS.includes(first)
+}
 
 // Null unless the message names the cat and every other word is one people say to cats.
 // Anything in doubt belongs to Claude: losing a request is worse than missing a cuddle.
@@ -43,9 +53,11 @@ export const hear = (text: string, name: string, didClaudeAsk: boolean): Heard |
   if (rest === said || !/^[a-z' ,.!?~]*$/.test(rest)) return null
   const others = rest.split(/[^a-z']+/).filter(word => word !== '')
   if (!others.every(word => KNOWN.has(word))) return null
-  const opener = others.find(word => !POLITE.includes(word)) ?? ''
-  if (others.some(word => PLACES.includes(word)) && !OPENERS.includes(opener)) return null
-  const heard = ASKS.find(([, them]) => others.some(word => them.includes(word)))?.[0]
+  if (others.some(word => PLACES.includes(word)) && !isOrder(others, said.search(call) === 0)) return null
+  const asked = ASKS.find(([, them]) => others.some(word => them.includes(word)))?.[0]
+  // Play is along the bottom of the window; the top is for climbing to.
+  const isUpHigh = others.some(word => ['top', 'high', 'higher'].includes(word))
+  const heard = isUpHigh && (asked === undefined || asked === 'play' || asked === 'come') ? 'explore' : asked
   // "Luna", or "no, Luna", may be the answer to what Claude just asked.
   if (didClaudeAsk && (heard === undefined || heard === 'scold')) return null
   return heard ?? (others.length === 0 ? 'greet' : 'unsure')
