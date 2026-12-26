@@ -82,6 +82,21 @@ export const cardOf = (cat: Resident, now?: number): Cat => {
 
 export const isMarvel = (cat: Resident): boolean => cat.genome.k === 'XXY' && isCalico(lookOf(cat))
 
+// While every cat with a home is of one sex, a stranger is of the other, so that there can be kittens.
+const missingSex = (cats: readonly Resident[]): 'female' | 'male' | undefined => {
+  const settled = cats.filter(cat => cat.home !== null && isFertile(cat.genome))
+  if (settled.length === 0) return undefined
+  if (settled.every(cat => sexOf(cat.genome) === 'female')) return 'male'
+  return settled.every(cat => sexOf(cat.genome) === 'male') ? 'female' : undefined
+}
+
+const strangersGenes = (seed: number, sex: 'female' | 'male' | undefined): Genome => {
+  const rng = rngFrom(seed)
+  let genome = founder(rng)
+  while (sex !== undefined && sexOf(genome) !== sex) genome = founder(rng)
+  return genome
+}
+
 export const newFounder = (cats: readonly Resident[], home: string): Resident => {
   const id = `founder:${home}`
   const seed = hash(home)
@@ -93,7 +108,7 @@ export const newFounder = (cats: readonly Resident[], home: string): Resident =>
     ...base,
     name: freeName(cats, seed, NAMES[(projectSeed + Number(litter) * 7) % FIRST_NAMES]),
     temper: TEMPERS[((projectSeed >>> 16) + Number(litter)) % TEMPERS.length] ?? 'bold',
-    genome: founder(rngFrom(seed)),
+    genome: strangersGenes(seed, missingSex(cats)),
   }
 }
 

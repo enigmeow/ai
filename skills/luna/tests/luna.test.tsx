@@ -184,3 +184,24 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await ui.unmount()
   })
 }
+
+test('answers are not led by the name of the mod, and other commands are left alone', async ($, on) => {
+  let drawn = ''
+  on('ui.render', { component: 'CommandOutput' }, (_, e) => {
+    drawn = e.props.text
+    return { type: 'Text', props: {}, children: [drawn] } as never
+  })
+  for (const [command, text, shown] of [
+    ['luna', 'luna: Luna: female, bold\nluna: x', 'Luna: female, bold\nluna: x'],
+    ['pet', 'luna: Luna purrs.', 'Luna purrs.'],
+    ['luna', 'Luna purrs.', 'Luna purrs.'],
+    ['other', 'luna: hello', 'luna: hello'],
+  ]) {
+    const ui = await $.ui.mount({
+      plugin: 'luna', component: 'CommandOutput', requestId: 'row', surface: 'terminal',
+      props: { command, args: '', text, isErrored: false },
+    } as never)
+    expect(drawn).toBe(shown)
+    await ui.unmount()
+  }
+})

@@ -192,7 +192,9 @@ In the mod, each kitten of related parents is lost before birth with a chance of
 
 ## Where strangers come from
 
-A cat with no known parents is a **founder**. Its genes are drawn from the name of its project, so the same project always produces the same founder.
+A cat with no known parents is a **founder**. Its genes are drawn from the name of its project.
+
+Sex is the exception. While all the cats who have homes are of one sex, the next founder is of the other: the draw is repeated until it fits. With Luna alone, the first stranger is always male.
 
 | Gene | How each allele is drawn |
 |---|---|
@@ -201,11 +203,11 @@ A cat with no known parents is a **founder**. Its genes are drawn from the name 
 | Colorpoint | 70% `C`, 6% `cᵇ`, 12% `cˢ`, 6% `cᵃ`, 6% `c` |
 | Orange, on each X | 30% `O` |
 | Spotting grade | Any from 0 to 10, equally likely |
-| Sex | Half and half, never XXY |
+| Sex | The missing one, if there is one. Otherwise half and half, never XXY |
 
 These odds were chosen for variety. A real street has far fewer cinnamon and silver cats.
 
-What that gives, measured over 300,000 founders:
+What that gives, measured over 300,000 founders with sex left to chance:
 
 | Founder | Share |
 |---|---|

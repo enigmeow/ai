@@ -47,7 +47,7 @@ Sessions share small records in the mod's own store: project name, cat, kind of 
 
 Every cat has a full set of coat genes: tabby, tortoiseshell, points, silver, dilution, white and long hair, as far as three rows of text can show them. They are passed on as in real cats, so a tortoiseshell is nearly always female.
 
-- **A new project gets a kitten.** A female and a male from your other projects have one, and its mother carries it over, introduces it and leaves. With no such pair, or only close relatives, a stranger moves in. A project's cat is never replaced.
+- **A new project gets a kitten.** A female and a male from your other projects have one, and its mother carries it over, introduces it and leaves. With no such pair, or only close relatives, a stranger moves in: a male if all your cats are female, and the other way round. A project's cat is never replaced.
 - **Litters.** Good friends may also have one to three kittens the day after a nap together. Those stay with their mother until a project needs one. At most six wait at a time.
 - **Growing up.** A kitten is drawn small for its first week.
 - **The rare one.** A male calico turns up in fewer than one birth in 2,000, and is announced.

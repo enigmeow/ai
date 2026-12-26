@@ -121,6 +121,20 @@ test('with none waiting, two cats have one for the occasion', () => {
   expect(settle(held, 'ai#0', NOW, rngFrom(5)).cat.id).toBe(LUNA)
 })
 
+test('a stranger is of the sex that is missing', () => {
+  const luna = newFounder([], 'ai#0')
+  for (const home of HOMES) {
+    const him = newFounder([luna], home)
+    expect(sexOf(him.genome)).toBe('male')
+    expect(sexOf(newFounder([him], 'other#0').genome)).toBe('female')
+    // So the project after that gets a kitten.
+    expect(settle({ cats: [luna, him] }, 'third#0', NOW, rngFrom(5)).cat.dam).toBe(LUNA)
+  }
+  // With both about, it is left to chance.
+  const both = [luna, newFounder([luna], 'x#0')]
+  expect(new Set(HOMES.map(home => sexOf(newFounder(both, home).genome))).size).toBe(2)
+})
+
 test('a cat met before there were genes keeps its name and temper', () => {
   // As the first version had them.
   const was: [string, string, string][] = [['website#0', 'Socks', 'thief'], ['sims#0', 'Tofu', 'grump'], ['api#2', 'Pickles', 'shy'], ['ai#1', 'Domino', 'shy'], ['quarterly-reporting#0', 'Moss', 'thief']]

@@ -88,6 +88,8 @@ const VOICE = [
   'If it is sad or personal, be gentle and do not joke. Reply with the remark alone, no quotes or emoji.',
 ].join(' ')
 
+const OURS: readonly string[] = ['luna', 'pet', 'feed']
+const LED_BY = 'luna: '
 const START: Look = { mood: 'idle', frame: 0, line: '' }
 const look = atom({ plugin: 'luna', key: 'look' } as const, START, { shape: 'look-1' })
 const isHidden = atom({ plugin: 'luna', key: 'isHidden' } as const, false)
@@ -519,6 +521,13 @@ export const register: Register = on => {
     }
 
     return ran
+  })
+
+  // Claude Code leads a mod's answer with the mod's name: "luna: Luna: female".
+  on('ui.render', { component: 'CommandOutput' }, ($, e, next) => {
+    if (!OURS.includes(e.props.command) || !e.props.text.startsWith(LED_BY)) return next(e)
+
+    return next({ ...e, props: { ...e.props, text: e.props.text.slice(LED_BY.length) } })
   })
 
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
