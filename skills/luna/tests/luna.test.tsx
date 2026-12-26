@@ -1,0 +1,180 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+const CELL = {
+  plugin: 'luna',
+  component: 'BesidePrompt',
+  requestId: 'beside',
+  props: { maxColumns: 40, floatRows: 10, floatColumns: 80, isWorking: false, view: {} },
+} as const
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`Luna lives beside the prompt on ${surface}`, async ($, on) => {
+    const clock = mock.clock(on)
+    mock.store(on)
+    on('audio.play', () => ({ value: undefined }))
+    let isError = false
+    on('command.register', (_, e) => ({ value: { command: e.name } }))
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('tool.call', () => (isError ? { result: 'no', isError: true } : { result: {} }) as never)
+    await $.session.start({ cwd: '/', surface, isInteractive: true })
+    const ui = await $.ui.mount({ ...CELL, surface })
+    const sees = async (text: RegExp) => (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
+
+    expect(await sees(/o\.o/)).toBe(true)
+
+    await $.tool.call({ tool: 'Bash', command: 'git commit -m hi' })
+    expect(await sees(/>w</)).toBe(true)
+
+    isError = true
+    await $.tool.call({ tool: 'Bash', command: 'false' })
+    expect(await sees(/O\.O/)).toBe(true)
+
+    await clock.advance(5 * 60_000)
+    expect(await sees(/\(""?\)_|\("\)_\("\)/)).toBe(true)
+
+    await $.command.run({ command: 'pet', args: '' } as never)
+    expect(await sees(/♥/)).toBe(true)
+
+    await $.command.run({ command: 'luna', args: 'walk' } as never)
+    await clock.advance(1_000)
+    expect(await sees(/____/)).toBe(true)
+    await clock.advance(20_000)
+    expect(await sees(/____/)).toBe(false)
+
+    await $.command.run({ command: 'pet', args: '' } as never)
+    await $.command.run({ command: 'luna', args: 'hide' } as never)
+    expect(await ui.find({ key: 'luna' })).toBeUndefined()
+    await ui.unmount()
+  })
+}
+
+test('Luna roams when it is quiet, unless told not to, and eats treats', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.store(on)
+  on('audio.play', () => ({ value: undefined }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...CELL, surface: 'terminal' })
+  const sees = async (text: RegExp) => (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
+  const run = (command: string, args = '') => $.command.run({ command, args } as never)
+  // Purrs keep her awake; then watch one quiet stretch.
+  const roams = async () => {
+    for (let i = 0; i < 7; i += 1) {
+      await run('pet')
+      for (let second = 0; second < 110; second += 2) {
+        await clock.advance(2_000)
+        if (await sees(/____/)) return true
+      }
+    }
+    return false
+  }
+
+  await run('luna', 'roam off')
+  expect(await roams()).toBe(false)
+  await run('luna', 'roam on')
+  expect(await roams()).toBe(true)
+
+  expect((await run('feed')).text).toMatch(/Treats so far: 1/)
+  expect(await sees(/><>/)).toBe(true)
+  await run('feed')
+  await run('feed')
+  expect((await run('feed')).text).toMatch(/full/)
+  await clock.advance(11 * 60_000)
+  expect((await run('feed')).text).toMatch(/Treats so far: 4/)
+  await ui.unmount()
+})
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`Luna climbs, minds the mouse and speaks up on ${surface}`, async ($, on) => {
+    const clock = mock.clock(on)
+    mock.store(on)
+    const sounds: string[] = []
+    let asks = 0
+    on('audio.play', (_, e) => {
+      sounds.push(JSON.stringify(e))
+      return { value: undefined }
+    })
+    on('model.complete', () => {
+      asks += 1
+      return { value: { isAnswered: true, text: 'I like that bug.', usage: {} } } as never
+    })
+    on('command.register', (_, e) => ({ value: { command: e.name } }))
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+    on('turn.complete', (_, e) => ({ text: e.answer }))
+    await $.session.start({ cwd: '/', surface, isInteractive: true })
+    const ui = await $.ui.mount({ ...CELL, surface })
+    const cat = async (text: RegExp) =>
+      (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
+    const says = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
+    const run = (args: string) => $.command.run({ command: 'luna', args } as never)
+    const turn = (durationMs: number, more = {}) =>
+      $.turn.complete({
+        answer: 'Fixed.', durationMs, isAborted: false, turnId: 't', reason: 'answer', ...more,
+      } as never)
+
+    // The pointer: she looks, and a click pets her.
+    await ui.pointer({ type: 'move', x: 0, y: 1, in: 'luna' } as never)
+    await ui.advance(50)
+    expect(await cat(/\(o\.o {2}\)/)).toBe(true)
+    await ui.pointer({ type: 'down', x: 2, y: 1, button: 'left', in: 'luna' } as never)
+    await clock.advance(10)
+    expect(await cat(/♥/)).toBe(true)
+    expect(sounds.some(one => one.includes('purr'))).toBe(true)
+
+    // Help, alone or by name, hides nothing.
+    for (const args of ['', 'help']) {
+      const { text } = await run(args)
+      for (const word of ['/pet', '/feed', 'walk', 'climb', 'status', 'hide', 'roam', 'sound', 'talk']) {
+        expect(text).toContain(word)
+      }
+    }
+    expect((await run('juggle')).text).toMatch(/luna help/)
+    expect(await ui.find({ key: 'luna' })).toBeDefined()
+
+    // Up over the conversation, and home again.
+    await run('climb')
+    let didClimb = false
+    for (let i = 0; i < 300 && !didClimb; i += 1) {
+      await clock.advance(200)
+      didClimb = await cat(/\/ {3}\|/)
+    }
+    expect(didClimb).toBe(true)
+    await clock.advance(60_000)
+    expect(await cat(/____/)).toBe(false)
+
+    // A remark, at most one in ten minutes, and none for a subagent.
+    await $.prompt.submit({ text: 'fix it' } as never)
+    await turn(1_000, { agentId: 'a1' })
+    await clock.advance(10)
+    expect(asks).toBe(0)
+    await turn(1_000)
+    await clock.advance(10)
+    expect(await says(/I like that bug/)).toBe(true)
+    await turn(1_000)
+    await clock.advance(10)
+    expect(asks).toBe(1)
+
+    // A long task ends with a meow; quiet when sound is off.
+    await turn(180_000)
+    await clock.advance(10)
+    expect(sounds.filter(one => one.includes('meow')).length).toBe(1)
+    await run('sound off')
+    await turn(180_000)
+    await clock.advance(10)
+    expect(sounds.filter(one => one.includes('meow')).length).toBe(1)
+
+    // An hour without a break.
+    await run('talk off')
+    for (let i = 0; i < 13; i += 1) {
+      await clock.advance(5 * 60_000)
+      await $.prompt.submit({ text: 'more' } as never)
+      if (await says(/An hour already|Paws off|Water break/)) break
+    }
+    expect(await says(/An hour already|Paws off|Water break/)).toBe(true)
+    expect(asks).toBe(1)
+    await ui.unmount()
+  })
+}

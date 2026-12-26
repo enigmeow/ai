@@ -1,0 +1,1 @@
+{ "name": "luna", "version": "0.1.0", "description": "Luna, a playful little cat who sits beside your prompt", "types": "./types/index.d.ts" }
