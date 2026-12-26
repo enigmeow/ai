@@ -39,9 +39,9 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
     await $.command.run({ command: 'luna', args: 'walk' } as never)
     await clock.advance(1_000)
-    expect(await sees(/____/)).toBe(true)
+    expect(await sees(/"\s{3,}"/)).toBe(true)
     await clock.advance(20_000)
-    expect(await sees(/____/)).toBe(false)
+    expect(await sees(/"\s{3,}"/)).toBe(false)
 
     await $.command.run({ command: 'pet', args: '' } as never)
     await $.command.run({ command: 'luna', args: 'hide' } as never)
@@ -69,7 +69,7 @@ test('Luna roams when it is quiet, unless told not to, and eats treats', async (
       await run('pet')
       for (let second = 0; second < 110; second += 2) {
         await clock.advance(2_000)
-        if (await sees(/____/)) return true
+        if (await sees(/"\s{3,}"/)) return true
       }
     }
     return false
@@ -149,7 +149,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     }
     expect(didClimb).toBe(true)
     await clock.advance(60_000)
-    expect(await cat(/____/)).toBe(false)
+    expect(await cat(/"\s{3,}"/)).toBe(false)
 
     // A remark, at most one in ten minutes, and none for a subagent.
     await $.prompt.submit({ text: 'fix it', origin: { kind: 'composer' } } as never)

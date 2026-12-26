@@ -1,6 +1,6 @@
 # Working on Luna
 
-A Claude Code mod. `README.md` says what she does; the design is in `docs/superpowers/specs/2026-12-26-luna-cat-society-design.md`. Load the `plugin-authoring` skill before editing: it says where the API types are for the running build.
+A Claude Code mod. `README.md` says what she does; the design is in `docs/superpowers/specs/2026-12-26-luna-cat-society-design.md` and `2026-12-26-luna-kittens-design.md` beside it. Load the `plugin-authoring` skill before editing: it says where the API types are for the running build.
 
 ## Where things are
 
@@ -10,7 +10,9 @@ A Claude Code mod. `README.md` says what she does; the design is in `docs/superp
 | `hooks/society.ts` | Session records, visitors arriving and leaving, play |
 | `hooks/visits.ts` | Pure: who visits, when, and what they say |
 | `hooks/social.ts` | Pure: play events and friendships |
-| `hooks/cats.ts` | Pure: which cat a project gets |
+| `hooks/genes.ts` | Pure: genes, coats, coat names, breeding, kinship. A port of a C# engine: keep the order of random draws |
+| `hooks/coat.ts` | Pure: terminal colors for a coat |
+| `hooks/cattery.ts` | Pure: every cat there is, who gets which home, litters, names |
 | `hooks/cat.ts` | Art, colors, lines, walking routes |
 | `hooks/luna-view.tsx` | Draws one cat and hears the mouse |
 
@@ -30,9 +32,14 @@ Edit a copy elsewhere and copy it back once it passes: where this folder is link
 - **`$` goes only to top-level functions.** In an imported file they must be `function` declarations, not arrow constants. An `atom` must be a constant in the file that reads it.
 - **Never hook `tool.call` or `tool.run` without naming a tool.** That turns off features such as live output for every tool. Asks are noticed through `classic.PermissionRequest` and settled by `tool.run` on Bash, `classic.PostToolUse`, or the end of the turn.
 - **The store depends on where the mod was loaded from.** Sessions using `--plugin-dir` and sessions using `~/.claude/skills` do not meet.
+- **The cattery is one shared record.** Change it only through `changeCattery`, which tries again when another session wrote first.
+- **Founders have `born: 0`.** They count as grown whatever the clock says; the test clock starts near zero.
+- **`Math.random` cannot be replaced in tests.** Play and births use `dice`, seeded from the session id and start time, so a test can choose a session with the outcome it needs.
 - **`/clear` raises `session.end` but no `session.start`**, so the record keeps the id it started with.
 - **Records must never hold what was said.** A test checks this; keep it.
 
 ## Live test
 
 The tests do not cover real sessions. Open two in fullscreen, leave one at a permission prompt, then type in the other. Its cat should arrive in about 30 seconds and leave when the prompt is answered. Sit and leave have been seen live; tap, yowl and play only in tests.
+
+For a delivery, open sessions in a project with a male, in `ai`, then in a third project: the mother should bring a kitten within a few seconds. Seen live on 2026-12-26. Litters after a nap, and kittens at their mother's side, have been seen only in tests.

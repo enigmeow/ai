@@ -1,7 +1,10 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { catFor } from '../hooks/cats'
-import type { Presence } from '../types'
+import { LUNA, cardOf, newFounder } from '../hooks/cattery'
+import { rngFrom, sexOf } from '../hooks/genes'
+import { pairOf, pickEvent } from '../hooks/social'
+import { diceSeed } from '../hooks/society'
+import type { Presence, Resident } from '../types'
 
 const CELL = {
   plugin: 'luna',
@@ -13,12 +16,22 @@ const CELL = {
 const START = 1_000_000_000
 const SECRET = 'xyzzy-secret'
 
-const world = async ($: any, on: any, root = '/x/ai') => {
-  const clock = mock.clock(on, { now: START })
-  const db = new Map<string, any>()
+const world = async ($: any, on: any, root = '/x/ai', stored: Record<string, unknown> = {}, start = START) => {
+  const clock = mock.clock(on, { now: start })
+  const db = new Map<string, any>(Object.entries(stored))
   const sounds: string[] = []
-  on('store.get', (_: any, e: any) => ({ value: structuredClone(db.get(e.key)) }) as never)
-  on('store.set', (_: any, e: any) => (db.set(e.key, structuredClone(e.value)), { value: undefined }) as never)
+  const versions = new Map<string, number>()
+  on('store.get', (_: any, e: any) => {
+    const value = structuredClone(db.get(e.key))
+    return (e.isVersioned ? { value, version: versions.get(e.key) ?? 0 } : { value }) as never
+  })
+  on('store.set', (_: any, e: any) => {
+    const version = versions.get(e.key) ?? 0
+    if (e.ifVersion !== undefined && e.ifVersion !== version) return { value: { isSet: false, version } } as never
+    db.set(e.key, structuredClone(e.value))
+    versions.set(e.key, version + 1)
+    return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: version + 1 } } as never
+  })
   on('store.delete', (_: any, e: any) => (db.delete(e.key), { value: undefined }) as never)
   on('store.keys', () => ({ value: [...db.keys()] }) as never)
   on('audio.play', (_: any, e: any) => (sounds.push(JSON.stringify(e)), { value: undefined }) as never)
@@ -34,7 +47,7 @@ const world = async ($: any, on: any, root = '/x/ai') => {
   // Another session: beats on its own until it is killed.
   const other = (id: string, more: Partial<Presence> = {}) => {
     const one: Presence = {
-      id, project: id, litter: 0, cat: catFor(id, 0), need: null, needSince: 0, needId: `${id}-1`,
+      id, project: id, litter: 0, cat: cardOf(newFounder([], `${id}#0`)), need: null, needSince: 0, needId: `${id}-1`,
       typedAt: 0, beat: 0, isFree: true, room: 3, shooed: [], guest: null, ...more,
     }
     let isAlive = true
@@ -168,10 +181,9 @@ test('a prompt from the machine is not the person typing', async ($, on) => {
 test('littermates get along with one store, and /clear keeps the cat', async ($, on) => {
   const { db, other, pals, pass, mine } = await world($, on)
   expect(mine().cat.name).toBe('Luna')
-  pals.push(other('a-first', { project: 'ai', cat: catFor('ai', 0) }))
+  pals.push(other('a-first', { project: 'ai' }))
   await pass(6)
   expect(mine().litter).toBe(1)
-  expect(mine().cat.coat).toBe('orange')
   expect(mine().cat.name === 'Luna').toBe(false)
 
   await $.session.end({ reason: 'clear', sessionId: 'me', resume: {} } as never)
@@ -247,4 +259,123 @@ test('asking is noticed, and settled when the command starts', async ($, on) => 
   await $.tool.run({ tool: 'Bash', command: 'ls', tool_use_id: 't1' } as never)
   expect(during).toBe(null)
   expect(mine().need).toBe(null)
+})
+
+test('kittens: born to my cat, shown beside her, named, and told of once', async ($, on) => {
+  const { clock, db, pass, run, mine } = await world($, on)
+  const ui = await $.ui.mount(CELL as never)
+  const says = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
+  const luna = db.get('cattery').cats.find((cat: any) => cat.id === LUNA)
+  const young = (name: string, home: string | null) => ({
+    ...luna, id: `kitten:${name}`, name, dam: LUNA, sire: 'founder:website#0', generation: 1,
+    born: clock.now() + 60_000, home,
+  })
+  db.set('cattery', { cats: [luna, young('Fig', null), young('Moss', null), young('Gone', 'api#0')] })
+  await pass(10)
+  expect((await run('family')).text).toContain('expecting')
+  expect(await says(/,_,/)).toBe(false)
+  await pass(54)
+  expect(await says(/,_,/)).toBe(true)
+  expect(await says(/Kittens! Meet Fig and Moss\./)).toBe(true)
+  await pass(10)
+  expect(await says(/Kittens!/)).toBe(false)
+
+  expect((await run('name Fig Newton')).text).toBe('Fig is now Newton.')
+  expect((await run('name Newton')).text).toContain('Try')
+  expect((await run('name Luna Moss')).text).toContain('already')
+  expect((await run('family')).text).toContain('Newton')
+  await run('name Luna Moonpie')
+  await pass(4)
+  expect(mine().cat.name).toBe('Moonpie')
+  expect(await says(/Kittens!/)).toBe(false)
+  await ui.unmount()
+})
+
+test('an older record without genes is passed over', async ($, on) => {
+  const { clock, db, pass } = await world($, on)
+  const ui = await $.ui.mount(CELL as never)
+  db.set('session:old', {
+    id: 'old', project: 'old', litter: 0, cat: { name: 'Pixel', coat: 'gray', temper: 'shy' }, need: 'permission',
+    needSince: 0, needId: 'x', typedAt: 0, beat: clock.now() + 60_000, isFree: true, room: 3, shooed: [], guest: null,
+  })
+  await pass(40)
+  expect(await ui.find({ key: 'luna' })).toBeDefined()
+  expect(await ui.find({ key: 'guest-old' })).toBeUndefined()
+  await ui.unmount()
+})
+
+// Luna and the first male among some strangers.
+const couple = (): Resident[] => {
+  const luna = newFounder([], 'ai#0')
+  for (let i = 0; ; i += 1) {
+    const him = newFounder([luna], `project-${i}#0`)
+    if (sexOf(him.genome) === 'male') return [luna, him]
+  }
+}
+
+test('a new project: the mother brings a kitten, leaves it, and goes', async ($, on) => {
+  const at = await world($, on, '/x/brand-new', { cattery: { cats: couple() } })
+  const { clock, db, other, pals, pass, mine } = at
+  const ui = await $.ui.mount(CELL as never)
+  const has = async (key: string) => (await ui.find({ key })) !== undefined
+  const says = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
+  const kitten = db.get('cattery').cats[2]
+  expect(kitten.dam).toBe(LUNA)
+  expect(kitten.home).toBe('brand-new#0')
+  expect(mine().cat.isSmall).toBe(true)
+  pals.push(other('api', { need: 'permission', needSince: clock.now() - 60_000 }))
+
+  // On her way: she carries it, and nobody is home yet.
+  await pass(4)
+  expect(await has('guest-delivery')).toBe(true)
+  expect(await has('luna')).toBe(false)
+  expect(await says(/,_,/)).toBe(true)
+  await pass(8)
+  expect(await has('luna')).toBe(true)
+  expect(await says(new RegExp(`Luna: This is ${kitten.name}\\.`))).toBe(true)
+  expect(await has('guest-api')).toBe(false)
+  await pass(22)
+  expect(await has('guest-delivery')).toBe(false)
+  expect(await has('luna')).toBe(true)
+  // News had waited for her to go.
+  expect(await has('guest-api')).toBe(true)
+
+  // The same session starting over does not bring another.
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await pass(4)
+  expect(await has('guest-delivery')).toBe(false)
+  expect(db.get('cattery').cats.length).toBe(3)
+  await ui.unmount()
+})
+
+test('a new project with no room, or no visits: the kitten is simply there', async ($, on) => {
+  const { pass, mine } = await world($, on, '/x/brand-new', { cattery: { cats: couple() }, visits: 'off' })
+  const ui = await $.ui.mount({ ...CELL, props: { ...CELL.props, floatColumns: 13, floatRows: 5 } } as never)
+  await pass(4)
+  expect(await ui.find({ key: 'luna' })).toBeDefined()
+  expect(await ui.find({ key: 'guest-delivery' })).toBeUndefined()
+  expect(mine().cat.isSmall).toBe(true)
+  await ui.unmount()
+})
+
+test('a nap between good friends can lead to a litter', async ($, on) => {
+  const [luna, him] = couple() as [Resident, Resident]
+  const guest = cardOf(him)
+  // A session whose first visit is a nap, and a lucky one.
+  let start = START
+  for (;; start += 1) {
+    const dice = rngFrom(diceSeed('me', start))
+    if (pickEvent(guest, 10, dice.next()) === 'nap' && dice.next() < 0.5) break
+  }
+  const friends = { [pairOf(luna.id, him.id)]: { score: 10, at: start } }
+  const at = await world($, on, '/x/ai', { cattery: { cats: [luna, him] }, friends }, start)
+  const ui = await $.ui.mount(CELL as never)
+  at.pals.push(at.other('pal', { cat: guest }))
+  expect(await untilGuest($, at, 32)).toBe(true)
+  const now = at.clock.now()
+  const young = at.db.get('cattery').cats.slice(2) as Resident[]
+  expect(young.length > 0 && young.length <= 3).toBe(true)
+  expect(young.every(cat => cat.dam === LUNA && cat.sire === him.id && cat.home === null && cat.born > now)).toBe(true)
+  expect((await at.run('family')).text).toContain('Luna is expecting!')
+  await ui.unmount()
 })

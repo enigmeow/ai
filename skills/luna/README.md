@@ -19,6 +19,8 @@ She plays with yarn while Claude works, pounces when a commit or test run succee
 | `/luna help` | Everything she does |
 | `/luna walk`, `/luna climb` | Stroll along the prompt, or explore up over the conversation |
 | `/luna status` | Treats, pets, hunger, and settings |
+| `/luna family` | Parents, kittens and coats |
+| `/luna name Old New` | Rename a cat or kitten |
 | `/luna friends` | Who else is around, and how they get on |
 | `/luna visits on\|news\|off` | All visits, only useful ones, or none |
 | `/luna hide`, `/luna show` | Send her away, bring her back |
@@ -35,6 +37,23 @@ Each project gets its own cat, with a coat, name and temperament that stay the s
 
 Sessions share small records in the mod's own store: project name, cat, kind of need and times. Nothing that was said is in them. Sessions meet only when they load Luna from the same place.
 
+## Kittens
+
+```
+ /\_/\  ,_,
+( o.o )(o.o)
+ > ^ < (" ")
+```
+
+Every cat has a full set of coat genes: tabby, tortoiseshell, points, silver, dilution, white and long hair, as far as three rows of text can show them. They are passed on as in real cats, so a tortoiseshell is nearly always female.
+
+- **A new project gets a kitten.** A female and a male from your other projects have one, and its mother carries it over, introduces it and leaves. With no such pair, or only close relatives, a stranger moves in. A project's cat is never replaced.
+- **Litters.** Good friends may also have one to three kittens the day after a nap together. Those stay with their mother until a project needs one. At most six wait at a time.
+- **Growing up.** A kitten is drawn small for its first week.
+- **The rare one.** A male calico turns up in fewer than one birth in 2,000, and is announced.
+
+The genetics make no model calls.
+
 ## Good to know
 
 - Claude Code lets a mod float drawings only in a patch beside the prompt, about 40 columns by 8 rows, so walks and climbs stay within it.
@@ -44,7 +63,7 @@ Sessions share small records in the mod's own store: project name, cat, kind of 
 
 ## Working on it
 
-Art and lines are in `hooks/cat.ts`, behavior in `hooks/register.tsx`, mouse handling in `hooks/luna-view.tsx`. For visitors: `hooks/cats.ts` decides who a cat is, `hooks/visits.ts` who visits and why, `hooks/social.ts` friendships, and `hooks/society.ts` runs it.
+Art and lines are in `hooks/cat.ts`, behavior in `hooks/register.tsx`, mouse handling in `hooks/luna-view.tsx`. For visitors: `hooks/genes.ts` holds the genetics, `hooks/coat.ts` turns them into colors, `hooks/cattery.ts` decides who lives where and who is born, `hooks/visits.ts` who visits and why, `hooks/social.ts` friendships, and `hooks/society.ts` runs it.
 
 ```bash
 claude plugin validate .

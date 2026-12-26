@@ -1,5 +1,4 @@
-import type { Coat, Guest, Mood, Spot } from '../types'
-import { COATS } from './cats'
+import type { Fur, Guest, Mood, Spot } from '../types'
 
 export const WIDTH = 11
 
@@ -44,6 +43,16 @@ export const ART: Record<Mood | 'playing', readonly (readonly string[])[]> = {
     [' /\\_/\\  Z', '( -.- )', '(")_(")~'],
   ],
 }
+
+// What a kitten has been up to, told by its mother.
+export const TROUBLE = [
+  '{kitten}, down from there!',
+  '{kitten} ate a bracket.',
+  'Who taught {kitten} to rebase?',
+  '{kitten} is inside the keyboard.',
+  '{kitten}! Not the tail!',
+  '{kitten} pounced on your cursor.',
+] as const
 
 export const LINES = {
   idle: [
@@ -135,27 +144,53 @@ const PINK = '#E8709A'
 const YARN = '#4A90D9'
 const DREAM = '#9A86D6'
 
-const colorOf = (char: string, coat: Coat, column: number): string => {
-  if (char === '♥' || char === '.') return PINK
-  if (char === '@') return YARN
-  if (char === 'z' || char === 'Z') return DREAM
-  if (char === '*' || char === '!') return '#D9A514'
-  const { fur, patch, eyes } = COATS[coat]
-  if (char === 'o' || char === 'O') return eyes
-  return column > 3 ? patch : fur
+const EXTRAS: Record<string, string> = {
+  '♥': PINK, '.': PINK, '@': YARN, z: DREAM, Z: DREAM, '*': '#D9A514', '!': '#D9A514',
 }
 
-// One row as runs of a color.
-export const paint = (row: string, coat: Coat): Run[] => {
+// One row as runs of a color. `place` is which row: ears, then face, then body.
+export const paint = (row: string, fur: Fur, place: number): Run[] => {
   const runs: Run[] = []
+  const part = place === 0 ? fur.ears : place === 1 ? fur.face : fur.body
+  let eyesSeen = 0
   ;[...row].forEach((char, column) => {
     const last = runs[runs.length - 1]
-    const color = char === ' ' && last ? last.color : colorOf(char, coat, column)
+    let color = EXTRAS[char]
+    if (color === undefined && (char === 'o' || char === 'O')) {
+      color = fur.eyes[eyesSeen === 0 ? 0 : 1]
+      eyesSeen += 1
+    }
+    if (color === undefined && char === '_' && column % 2 === 1 && fur.stripe !== null) color = fur.stripe
+    color ??= part[column > 3 ? 1 : 0]
+    if (char === ' ' && last) color = last.color
     if (last?.color === color) last.text += char
     else runs.push({ text: char, color })
   })
   return runs
 }
+
+export const KITTEN_WIDTH = 7
+const PAWS = '(" ")'
+const SMALL: Record<Mood | 'playing', readonly (readonly string[])[]> = {
+  idle: [[' ,_,', '(o.o)', PAWS], [' ,_,', '(o.o)', `${PAWS}~`], [' ,_,', '(-.-)', PAWS]],
+  playing: [[' ,_,', '(o.o)', `${PAWS} @`], [' ,_,', '(>w<)', `${PAWS}@`]],
+  happy: [[' ,_, *', '(>w<)', PAWS], ['*,_,', '(^.^)', PAWS]],
+  puffed: [[' ,_, !', '(O.O)', PAWS]],
+  purring: [[' ,_, ♥', '(^.^)', PAWS], [' ,_,', '(^.^)', `${PAWS}~`]],
+  eating: [[' ,_,', '(o.o)', `${PAWS}><>`], [' ,_,', '(>o<)', `${PAWS}<>`]],
+  stretching: [[' ,_,', '(-o-)', `${PAWS}~`]],
+  asleep: [[' ,_,', '(-.-)z', PAWS], [' ,_, Z', '(-.-)', PAWS]],
+}
+const frameOf = (frames: readonly (readonly string[])[], beat: number): readonly string[] =>
+  frames[Math.abs(beat) % frames.length] ?? []
+
+export const catRows = (mood: Mood | 'playing', beat: number, isSmall: boolean): readonly string[] =>
+  frameOf((isSmall ? SMALL : ART)[mood], beat)
+
+const ROMP = ['idle', 'purring', 'idle', 'puffed', 'asleep', 'idle', 'happy'] as const
+// Each kitten at its mother's side has a beat of its own.
+export const kittenRows = (index: number, beat: number): readonly string[] =>
+  frameOf(SMALL[ROMP[Math.floor(beat / 6 + index * 2) % ROMP.length] ?? 'idle'], beat + index)
 
 const GUEST_ART: Record<Guest['pose'], readonly (readonly string[])[]> = {
   left: STROLL.left,
@@ -173,7 +208,8 @@ const GUEST_ART: Record<Guest['pose'], readonly (readonly string[])[]> = {
   hiss: ART.puffed,
 }
 
-export const guestRows = (pose: Guest['pose'], beat: number): readonly string[] => {
-  const frames = GUEST_ART[pose]
-  return frames[Math.abs(beat) % frames.length] ?? []
-}
+const SMALL_POSE = {
+  left: 'idle', right: 'idle', sit: 'idle', tap: 'playing', yowl: 'puffed', nap: 'asleep', hiss: 'puffed',
+} as const
+export const guestRows = (pose: Guest['pose'], beat: number, isSmall = false): readonly string[] =>
+  isSmall ? catRows(SMALL_POSE[pose], beat, true) : frameOf(GUEST_ART[pose], beat)

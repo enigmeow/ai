@@ -1,13 +1,15 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { Coat, Look, Mood, Spot } from '../types'
-import { ART, CLIMB, LINES, STROLL, STROLL_WIDTH, WIDTH, guestRows, isGoodNews, paint, planClimb, planWalk } from './cat'
+import type { Cat, Fur, Look, Mood, Spot } from '../types'
 import {
-  answered, ask, currentMode, describe, hasGuests, join, keyOf, leave, meet, myCat, rest, roomFor,
+  ART, CLIMB, KITTEN_WIDTH, LINES, STROLL, STROLL_WIDTH, TROUBLE, WIDTH, catRows, guestRows, isGoodNews, kittenRows, paint, planClimb, planWalk,
+} from './cat'
+import {
+  answered, ask, currentMode, describe, family, hasGuests, kittenNames, join, keyOf, leave, meet, myCat, nameCat, rest, roomFor,
   setMode, share, shoo, typed,
 } from './society'
-import { catFor } from './cats'
+import { cardOf, newFounder } from './cattery'
 import { endsWithQuestion } from './visits'
 
 const TICK = 800
@@ -44,6 +46,8 @@ const HELP = [
   '  /luna sound on|off    purrs and meows',
   '  /luna talk on|off     remarks about the conversation',
   '  /luna friends         who else is around, and how they get on',
+  '  /luna family          parents, kittens and coats',
+  '  /luna name Old New    rename a cat or kitten',
   '  /luna visits on|news|off   all visits, only useful ones, or none',
   '  /luna help            this list (so does /luna alone)',
   '',
@@ -68,6 +72,12 @@ const HELP = [
   '  A finished session sends its cat through once.',
   '  About once an hour, when it is quiet, one drops by to play, nap or steal a fish.',
   '',
+  'Kittens',
+  '  Every cat has real coat genes. Open a project that has no cat, and a mother from',
+  '  another project brings a kitten and leaves it there. It is small for a week.',
+  '  A female and a male who become good friends may also have a litter the day after',
+  '  a nap. Those kittens stay with their mother until a project needs one.',
+  '',
   'Talking uses AI: at most once every 10 minutes, part of your last message and',
   "Claude's reply goes to Claude Haiku, which adds a little usage. Everything else is free.",
 ].join('\n')
@@ -82,8 +92,11 @@ const START: Look = { mood: 'idle', frame: 0, line: '' }
 const look = atom({ plugin: 'luna', key: 'look' } as const, START, { shape: 'look-1' })
 const isHidden = atom({ plugin: 'luna', key: 'isHidden' } as const, false)
 
-const cat = atom({ plugin: 'luna', key: 'cat' } as const, catFor('ai', 0))
-const visiting = atom({ plugin: 'luna', key: 'guests' } as const, [])
+const resident = atom({ plugin: 'luna', key: 'resident' } as const, null)
+const visiting = atom({ plugin: 'luna', key: 'visitors' } as const, [])
+const kittens = atom({ plugin: 'luna', key: 'kittens' } as const, [])
+const SOMECAT = cardOf(newFounder([], 'ai#0'))
+const isArriving = atom({ plugin: 'luna', key: 'isArriving' } as const, false)
 const isOutVisiting = atom({ plugin: 'luna', key: 'isOutVisiting' } as const, false)
 
 // Where she is on an outing; null at home.
@@ -220,7 +233,9 @@ const tick = async ($: EngineInterface) => {
     await goOut($, height >= 4 && Math.random() < 0.5 ? planClimb(span, height) : planWalk(span))
   }
   if (mood === 'idle' && !isOut && now >= nextChatter) {
-    line = pick(now - fedAt >= HUNGRY_AFTER ? LINES.hungry : LINES.idle)
+    const kitten = pick(kittenNames())
+    line = now - fedAt >= HUNGRY_AFTER ? pick(LINES.hungry)
+      : kitten !== '' && Math.random() < 0.6 ? pick(TROUBLE).replace('{kitten}', kitten) : pick(LINES.idle)
     lineEnds = now + LINE_LASTS
     nextChatter = now + CHATTER_EVERY
   }
@@ -235,10 +250,11 @@ const roomHere = (): number => (isAway ? 0 : roomFor(span + STROLL_WIDTH, height
 // Other sessions' cats, and what this one makes of them.
 const mingle = async ($: EngineInterface) => {
   const now = await $.clock.now()
-  const { isYowling, event } = await meet($, {
+  const { isYowling, event, news } = await meet($, {
     room: roomHere(), span, isFree: !isAway && !isWorking, quietFor: isWorking ? 0 : now - lastActive,
   })
   if (hasGuests() && isOut && event === null) await goHome($)
+  if (news !== null) await feel($, 'purring', news)
   if (isYowling) {
     await feel($, 'puffed', '')
     $.clock.after(1, () => void meow($))
@@ -298,7 +314,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'feed', description: 'Give Luna the cat a treat' })
     await $.command.register({
       name: 'luna',
-      description: 'Luna the cat: help, walk, climb, status, hide, show, roam|sound|talk on|off',
+      description: 'Luna the cat: help, family, name, friends, walk, climb, status, hide, show, roam|sound|talk on|off',
     })
     $.clock.every(TICK, () => void tick($).catch(() => undefined))
     $.clock.every(MEET, () => void mingle($).catch(() => undefined))
@@ -325,6 +341,15 @@ export const register: Register = on => {
     const word = e.args.trim().toLowerCase()
     if (word === '' || word === 'help') return { text: HELP, isTextDisplayOnly: true }
     await typed($)
+    if (word === 'family') return { text: await family($), isTextDisplayOnly: true }
+    if (word === 'name' || word.startsWith('name ')) {
+      const words = e.args.trim().split(/\s+/).slice(1)
+      const to = words.pop()
+      const from = words.join(' ')
+      const text = from && to ? await nameCat($, from, to) : 'Try /luna name Pixel Moonpie.'
+
+      return { text, isTextDisplayOnly: true }
+    }
     if (word === 'friends') return { text: await describe($), isTextDisplayOnly: true }
     if (word === 'visits on' || word === 'visits news' || word === 'visits off') {
       const next = word === 'visits on' ? 'on' : word === 'visits news' ? 'news' : 'off'
@@ -357,7 +382,7 @@ export const register: Register = on => {
       const isHungry = (await $.clock.now()) - fedAt >= HUNGRY_AFTER
 
       return {
-        text: `${myCat().name} has had ${treats} treats and ${pets} pets. She is ${isHungry ? 'hungry' : 'well fed'}. Roam ${canRoam ? 'on' : 'off'}, sound ${hasSound ? 'on' : 'off'}, talk ${canTalk ? 'on' : 'off'}, visits ${currentMode()}.`,
+        text: `${myCat().name} has had ${treats} treats and ${pets} pets. ${myCat().sex === 'male' ? 'He' : 'She'} is ${isHungry ? 'hungry' : 'well fed'}. Roam ${canRoam ? 'on' : 'off'}, sound ${hasSound ? 'on' : 'off'}, talk ${canTalk ? 'on' : 'off'}, visits ${currentMode()}.`,
         isTextDisplayOnly: true,
       }
     }
@@ -383,7 +408,7 @@ export const register: Register = on => {
 
     return {
       text: shouldHide
-        ? `${myCat().name} slips under the couch. /luna show brings her back.`
+        ? `${myCat().name} slips under the couch. /luna show brings ${myCat().sex === 'male' ? 'him' : 'her'} back.`
         : `${myCat().name} is back.`,
       isTextDisplayOnly: true,
     }
@@ -504,21 +529,21 @@ export const register: Register = on => {
     isWorking = e.props.isWorking
     const { Box, Client, Text } = $.ui.resolve(e)
     const hearsMouse = await read($, hasMouse)
-    const mine = await read($, cat)
-    const draw = (who: string, coat: Coat, rows: readonly string[], width: number, canWatch: boolean) =>
+    const mine = (await read($, resident)) ?? SOMECAT
+    const draw = (who: string, fur: Fur, rows: readonly string[], width: number, canWatch: boolean) =>
       hearsMouse ? (
         <Client
           key={who === 'mine' ? 'luna' : `guest-${who}`}
           module="./luna-view.tsx"
           width={width}
           height={3}
-          props={{ who, coat, rows: [...rows], width, canWatch }}
+          props={{ who, fur, rows: [...rows], width, canWatch }}
         />
       ) : (
         <Box flexDirection="column" width={width}>
-          {rows.map(row => (
+          {rows.map((row, place) => (
             <Text wrap="truncate-end">
-              {paint(row.padEnd(width), coat).map(run => (
+              {paint(row.padEnd(width), fur, place).map(run => (
                 <Text color={run.color}>{run.text}</Text>
               ))}
             </Text>
@@ -560,7 +585,7 @@ export const register: Register = on => {
     )
     const visitors = guests.map(guest => (
       <Box position="absolute" anchor="above" right={guest.right} width={STROLL_WIDTH} height={3}>
-        {draw(guest.id, guest.cat.coat, guestRows(guest.pose, now.frame), STROLL_WIDTH, false)}
+        {draw(guest.id, guest.cat.fur, guestRows(guest.pose, now.frame, guest.cat.isSmall), STROLL_WIDTH, false)}
       </Box>
     ))
     const isRoomy = e.props.floatRows >= 7 && e.props.floatColumns >= 20
@@ -570,6 +595,41 @@ export const register: Register = on => {
         : null
 
     const at = await read($, spot)
+    // Kittens keep out of the way of visitors, and trail after a mother out walking.
+    const young = guests.length > 0 || e.props.floatRows < 7 ? [] : await read($, kittens)
+    const behind = (index: number): number => {
+      if (at === null || at.up > 0) return index * KITTEN_WIDTH
+      return at.pose === 'right' ? at.right + STROLL_WIDTH + index * KITTEN_WIDTH : at.right - (index + 1) * KITTEN_WIDTH
+    }
+    const small = (kitten: Cat, index: number, right: number) => (
+      <Box
+        position="absolute"
+        anchor="above"
+        right={Math.max(0, Math.min(right, e.props.floatColumns - KITTEN_WIDTH))}
+        width={KITTEN_WIDTH}
+        flexDirection="column"
+      >
+        {kittenRows(index, now.frame).map((row, place) => (
+          <Text wrap="truncate-end">
+            {paint(row.padEnd(KITTEN_WIDTH), kitten.fur, place).map(run => (
+              <Text color={run.color}>{run.text}</Text>
+            ))}
+          </Text>
+        ))}
+      </Box>
+    )
+    const brood = young.map((kitten, index) => small(kitten, index, behind(index)))
+    // Carried in front of her, as cats do.
+    const carried = guests.flatMap(guest =>
+      guest.carrying === undefined ? [] : [small(guest.carrying, 0, guest.right - KITTEN_WIDTH)])
+    if (await read($, isArriving)) {
+      return (
+        <Box width={WIDTH} height={3}>
+          {visitors}
+          {carried}
+        </Box>
+      )
+    }
     if (at !== null && span > 0) {
       const beat = Math.floor((at.right + 1) / 2) + at.up
       const pose =
@@ -589,8 +649,9 @@ export const register: Register = on => {
             width={STROLL_WIDTH}
             height={3}
           >
-            {draw('mine', mine.coat, pose ?? [], STROLL_WIDTH, false)}
+            {draw('mine', mine.fur, mine.isSmall ? catRows('idle', beat % 2, true) : pose ?? [], STROLL_WIDTH, false)}
           </Box>
+          {brood}
           {visitors}
           {theirs}
         </Box>
@@ -599,14 +660,14 @@ export const register: Register = on => {
 
     const isPlaying = e.props.isWorking && (now.mood === 'idle' || now.mood === 'asleep')
     const isAlarmed = guests.some(guest => guest.pose === 'yowl')
-    const frames = ART[isAlarmed ? 'puffed' : isPlaying ? 'playing' : now.mood]
-    const rows = frames[now.frame % frames.length] ?? []
+    const rows = catRows(isAlarmed ? 'puffed' : isPlaying ? 'playing' : now.mood, now.frame, mine.isSmall)
     const hasRoom = e.props.floatRows >= 4 && e.props.floatColumns >= 20
 
     return (
       <Box flexDirection="column" width={WIDTH}>
-        {draw('mine', mine.coat, rows, WIDTH, now.mood === 'idle')}
-        {now.line !== '' && hasRoom && guests.length === 0 && bubble(now.line, 0, 0)}
+        {draw('mine', mine.fur, rows, WIDTH, now.mood === 'idle')}
+        {now.line !== '' && hasRoom && guests.length === 0 && bubble(now.line, 0, young.length > 0 ? 3 : 0)}
+        {brood}
         {visitors}
         {theirs}
       </Box>

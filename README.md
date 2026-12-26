@@ -28,7 +28,7 @@ which are worked examples from the reference implementation.
 
 | Path | What it is |
 |---|---|
-| [`skills/luna/`](skills/luna/) | **Luna**, a playful cat who sits beside your prompt. Each project gets its own cat, and a session that needs you sends its cat to fetch you. |
+| [`skills/luna/`](skills/luna/) | **Luna**, a playful cat who sits beside your prompt. Each project gets its own cat, a session that needs you sends its cat to fetch you, and a mother brings each new project a kitten with real coat genetics. |
 
 ## How they fit together
 

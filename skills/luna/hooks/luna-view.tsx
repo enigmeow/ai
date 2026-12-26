@@ -1,9 +1,9 @@
 import type { ClientModule } from 'claude-code'
 
-import type { Coat } from '../types'
+import type { Fur } from '../types'
 import { paint, watch } from './cat'
 
-type Props = { who: string; coat: Coat; rows: string[]; width: number; canWatch: boolean }
+type Props = { who: string; fur: Fur; rows: string[]; width: number; canWatch: boolean }
 type State = { x: number | null }
 
 // A cat as drawn, plus the pointer: she watches it, and a click tells the mod.
@@ -22,9 +22,9 @@ const LunaView: ClientModule<Props, State> = (props, surface) => {
 
   return (
     <Box flexDirection="column" width={props.width}>
-      {rows.map(row => (
+      {rows.map((row, place) => (
         <Text wrap="truncate-end">
-          {paint(row.padEnd(props.width), props.coat).map(run => (
+          {paint(row.padEnd(props.width), props.fur, place).map(run => (
             <Text color={run.color}>{run.text}</Text>
           ))}
         </Text>

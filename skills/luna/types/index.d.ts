@@ -1,12 +1,42 @@
+// Two alleles, the mother's first.
+export type Pair = [number, number]
+export type Genome = {
+  a: Pair; b: Pair; d: Pair; mc: Pair; ti: Pair; w: Pair; c: Pair; i: Pair; l: Pair
+  spot: number
+  k: 'XX' | 'XY' | 'XXY'
+  x: Pair
+}
+
 export type Mood = 'idle' | 'happy' | 'puffed' | 'purring' | 'eating' | 'stretching' | 'asleep'
 export type Look = { mood: Mood; frame: number; line: string }
 
 // Where a cat is on an outing, in cells: in from the right edge, up from the prompt.
 export type Spot = { right: number; up: number; pose: 'left' | 'right' | 'climb' | 'sit' }
 
-export type Coat = 'orange' | 'gray' | 'brown' | 'lilac' | 'tuxedo' | 'calico'
+// Colors by place, left and right; the stripe is null on a cat without any.
+export type Fur = {
+  ears: [string, string]
+  face: [string, string]
+  body: [string, string]
+  stripe: string | null
+  eyes: [string, string]
+}
 export type Temper = 'bold' | 'shy' | 'thief' | 'grump' | 'sleepy'
-export type Cat = { name: string; coat: Coat; temper: Temper }
+export type Cat = { id: string; name: string; sex: 'female' | 'male'; temper: Temper; coat: string; fur: Fur; isSmall: boolean }
+
+// Every cat there has been. A kitten has no home until it moves into a project.
+export type Resident = {
+  id: string
+  name: string
+  temper: Temper
+  genome: Genome
+  dam: string | null
+  sire: string | null
+  generation: number
+  born: number
+  home: string | null
+}
+export type Cattery = { cats: Resident[] }
 
 export type Need = 'permission' | 'question' | 'asked' | 'finished' | null
 export type Stage = 'sit' | 'tap' | 'yowl' | 'pass'
@@ -36,6 +66,8 @@ export type Guest = {
   right: number
   pose: 'left' | 'right' | 'sit' | 'tap' | 'yowl' | 'nap' | 'hiss'
   line: string
+  // The kitten that a mother is bringing.
+  carrying?: Cat
 }
 
 declare module 'claude-code' {
@@ -45,9 +77,11 @@ declare module 'claude-code' {
       isHidden: boolean
       spot: Spot | null
       hasMouse: boolean
-      cat: Cat
-      guests: Guest[]
+      resident: Cat | null
+      visitors: Guest[]
+      kittens: Cat[]
       isOutVisiting: boolean
+      isArriving: boolean
     }
   }
 }

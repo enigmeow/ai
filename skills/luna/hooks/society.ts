@@ -1,9 +1,12 @@
 import { atom, update } from 'claude-code'
 import type { EngineInterface, Timer } from 'claude-code'
 
-import type { Cat, Guest, Need, Presence, SocialEvent } from '../types'
-import { STROLL_WIDTH } from './cat'
-import { catFor, projectName } from './cats'
+import type { Cat, Cattery, Guest, Need, Presence, SocialEvent } from '../types'
+import { KITTEN_WIDTH, STROLL_WIDTH } from './cat'
+import {
+  EMPTY, LUNA, canMate, cardOf, familyText, hash, homeOf, isGrown, isMarvel, kittensOf, mate, newFounder, projectName, rename, settle,
+} from './cattery'
+import { rngFrom } from './genes'
 import { SOCIAL_LINES, befriend, feeling, pairOf, pickEvent, scoreNow } from './social'
 import type { Friendship } from './social'
 import { MOST_VISITORS, alive, hostOf, isVisiting, newsLine, visitorsOf } from './visits'
@@ -13,20 +16,26 @@ type Asking = { kind: 'permission' | 'question'; since: number }
 type Walker = { guest: Guest; goal: number; isLeaving: boolean; needId: string }
 
 // What the host's own cat should do about it all.
-export type Effects = { isYowling: boolean; event: SocialEvent | null }
+export type Effects = { isYowling: boolean; event: SocialEvent | null; news: string | null }
 
 const PREFIX = 'session:'
 const BEAT_EVERY = 10_000
 const FORGET_AFTER = 60 * 60_000
 const PACE = 200
+const DELIVERY = 'delivery'
+const DELIVERY_WAITS = 20_000
+const GOODBYE_LASTS = 16_000
 const STEP_IN = 4
 const STEP_OUT = 6
 const PLAY_LASTS = 25_000
 const AT_PLAY_AFTER_QUIET = 60_000
 const PLAY_WINDOW = 20 * 60_000
 
-const cat = atom({ plugin: 'luna', key: 'cat' } as const, catFor('ai', 0))
-const guests = atom({ plugin: 'luna', key: 'guests' } as const, [])
+const resident = atom({ plugin: 'luna', key: 'resident' } as const, null)
+const guests = atom({ plugin: 'luna', key: 'visitors' } as const, [])
+const kittens = atom({ plugin: 'luna', key: 'kittens' } as const, [])
+// True while a mother is on her way with the kitten who will live here.
+const isArriving = atom({ plugin: 'luna', key: 'isArriving' } as const, false)
 const isOutVisiting = atom({ plugin: 'luna', key: 'isOutVisiting' } as const, false)
 
 let me: Presence | undefined
@@ -44,6 +53,14 @@ let nextPlay = 0
 let playEnds = 0
 let lastPlaymate = ''
 let yowled = ''
+let litterShown = ''
+type Delivery = { mother: Cat; kitten: Cat; since: number; stage: 'due' | 'coming' | 'staying'; leaveAt: number }
+let delivery: Delivery | undefined
+let dice = rngFrom(0)
+let atHeel: string[] = []
+
+// What a session's cat gets up to turns on these.
+export const diceSeed = (id: string, now: number): number => hash(`${id} ${now}`)
 
 export const slotRight = (index: number): number => index * STROLL_WIDTH
 
@@ -52,9 +69,11 @@ export const roomFor = (columns: number, rows: number): number =>
 
 // Luna keeps the plain keys that she had before there were others.
 export const keyOf = (what: string, cat: Cat | undefined = me?.cat): string =>
-  cat === undefined || cat.name === 'Luna' ? what : `${what}:${cat.name}`
+  cat === undefined || cat.id === LUNA ? what : `${what}:${cat.id}`
 
-export const myCat = (): Cat => me?.cat ?? catFor('ai', 0)
+const SOMECAT = cardOf(newFounder([], 'ai#0'))
+export const myCat = (): Cat => me?.cat ?? SOMECAT
+export const kittenNames = (): readonly string[] => atHeel
 export const hasGuests = (): boolean => walkers.length > 0
 export const currentMode = (): Mode => mode
 
@@ -71,7 +90,8 @@ async function readAll($: EngineInterface, now: number) {
     const one = (await $.store.get(key)) as Presence | undefined
     if (one === undefined) continue
     if (now - one.beat > FORGET_AFTER) await $.store.delete(key)
-    else found.push(one)
+    // One without fur is from a version without genes, until its session restarts.
+    else if (one.cat?.fur !== undefined) found.push(one)
   }
   others = found
 }
@@ -80,32 +100,65 @@ const freeLitter = (now: number): number => {
   const taken = alive(others, now)
     .filter(one => one.project === me?.project && (me === undefined || one.id < me.id || one.litter !== me.litter))
     .map(one => one.litter)
-  if (me !== undefined && !taken.includes(me.litter)) return me.litter
   let litter = 0
   while (taken.includes(litter)) litter += 1
   return litter
 }
 
+// Sessions share the cattery, so a change is made again if another got in first.
+async function changeCattery($: EngineInterface, change: (held: Cattery) => Cattery): Promise<Cattery> {
+  for (let tries = 0; tries < 8; tries += 1) {
+    const { value, version } = await $.store.get('cattery', { isVersioned: true })
+    const held = (value as Cattery | undefined) ?? EMPTY
+    const next = change(held)
+    if (next === held) return held
+    const { isSet } = await $.store.set('cattery', next, { ifVersion: version })
+    if (isSet) return next
+  }
+  return ((await $.store.get('cattery')) as Cattery | undefined) ?? EMPTY
+}
+
 async function setLitter($: EngineInterface, litter: number) {
   if (me === undefined) return
   me.litter = litter
-  me.cat = catFor(me.project, litter)
-  const mine = me.cat
-  await update($, cat, () => mine)
+  const home = homeOf(me.project, litter)
+  const now = await $.clock.now()
+  const friends = await friendsMap($)
+  const fondness = (a: string, b: string) => scoreNow(friends[pairOf(a, b)], now)
+  let isNew = false
+  const held = await changeCattery($, cattery => {
+    isNew = !cattery.cats.some(cat => cat.home === home)
+    return settle(cattery, home, now, dice, fondness).cattery
+  })
+  const { cat } = settle(held, home, now, dice, fondness)
+  const mine = cardOf(cat, now)
+  me.cat = mine
+  const mother = held.cats.find(one => one.id === cat.dam)
+  if (isNew && mother !== undefined) {
+    delivery = { mother: cardOf(mother, now), kitten: mine, since: now, stage: 'due', leaveAt: 0 }
+    await update($, isArriving, () => true)
+  }
+  await update($, resident, () => mine)
 }
 
 export async function join($: EngineInterface) {
   const now = await $.clock.now()
   const id = await $.session.id()
+  dice = rngFrom(diceSeed(id, now))
   const project = projectName(await $.session.root())
   me = {
-    id, project, litter: 0, cat: catFor(project, 0), need: null, needSince: now, needId: '',
+    id, project, litter: 0, cat: SOMECAT, need: null, needSince: now, needId: '',
     typedAt: now, beat: now, isFree: true, room: 0, shooed: [], guest: null,
   }
   mode = ((await $.store.get('visits')) as Mode | undefined) ?? 'on'
   nextPlay = now + (10 + Math.random() * 15) * 60_000
   walkers = []
+  litterShown = ''
+  atHeel = []
+  delivery = undefined
+  await update($, isArriving, () => false)
   await update($, guests, () => [])
+  await update($, kittens, () => [])
   await update($, isOutVisiting, () => false)
   await readAll($, now)
   await setLitter($, freeLitter(now))
@@ -168,7 +221,7 @@ async function pacing($: EngineInterface) {
     const { guest } = walker
     const goal = walker.isLeaving ? floor : walker.goal
     if (guest.right === goal) continue
-    const stride = walker.isLeaving ? STEP_OUT : STEP_IN
+    const stride = guest.carrying !== undefined ? 1 : walker.isLeaving ? STEP_OUT : STEP_IN
     guest.right =
       guest.right > goal ? Math.max(goal, guest.right - stride) : Math.min(goal, guest.right + stride)
     isMoving = true
@@ -191,7 +244,7 @@ async function friendsMap($: EngineInterface) {
 
 async function feelAbout($: EngineInterface, other: Cat, event: SocialEvent | 'fed', now: number) {
   const held = await friendsMap($)
-  const pair = pairOf(myCat().name, other.name)
+  const pair = pairOf(myCat().id, other.id)
   held[pair] = { score: befriend(scoreNow(held[pair], now), event), at: now }
   await $.store.set('friends', held)
 }
@@ -211,10 +264,16 @@ async function startPlay($: EngineInterface, now: number): Promise<SocialEvent |
   const pool = fresh.length > 0 ? fresh : free
   const pal = pool[Math.floor(Math.random() * pool.length)]
   if (me === undefined || pal === undefined) return null
-  const score = scoreNow((await friendsMap($))[pairOf(me.cat.name, pal.cat.name)], now)
-  const event = pickEvent(pal.cat, score, Math.random())
+  const score = scoreNow((await friendsMap($))[pairOf(me.cat.id, pal.cat.id)], now)
+  const event = pickEvent(pal.cat, score, dice.next())
   if (event === 'theft') await steal($, pal.cat)
   await feelAbout($, pal.cat, event, now)
+  if (event === 'nap' && dice.next() < 0.5) {
+    const ours = me.cat.id
+    const closer = befriend(score, event)
+    await changeCattery($, held =>
+      canMate(held, ours, pal.cat.id, closer, now) ? mate(held, ours, pal.cat.id, now, dice) : held)
+  }
   lastPlaymate = pal.id
   nextPlay = now + (45 + Math.random() * 30) * 60_000
   playEnds = now + PLAY_LASTS
@@ -240,12 +299,85 @@ async function endPlay($: EngineInterface) {
   startPacing($)
 }
 
+// Shows my cat's kittens, keeps up with new names, and tells of a birth once.
+async function tendKittens($: EngineInterface, now: number): Promise<string | null> {
+  if (me === undefined) return null
+  const held = ((await $.store.get('cattery')) as Cattery | undefined) ?? EMPTY
+  const mine = held.cats.find(cat => cat.id === me?.cat.id)
+  if (mine !== undefined && (mine.name !== me.cat.name || isGrown(mine, now) === me.cat.isSmall)) {
+    const card = cardOf(mine, now)
+    me.cat = card
+    await update($, resident, () => card)
+    await publish($)
+  }
+  const young = kittensOf(held, me.cat.id, now)
+  const small = young.filter(cat => !isGrown(cat, now))
+  const shown = small.map(cat => `${cat.id}${cat.name}`).join()
+  if (shown === litterShown) return null
+  litterShown = shown
+  const cards = small.slice(0, 3).map(cat => cardOf(cat, now))
+  atHeel = cards.map(card => card.name)
+  await update($, kittens, () => cards)
+  const key = keyOf('told')
+  const told = ((await $.store.get(key)) as string[] | undefined) ?? []
+  const fresh = young.filter(cat => !told.includes(cat.id))
+  if (fresh.length === 0) return null
+  await $.store.set(key, young.map(cat => cat.id))
+  const names = fresh.map(cat => cat.name).join(' and ')
+  return fresh.some(isMarvel) ? `${names}! And one is a MALE CALICO!` : `Kittens! Meet ${names}.`
+}
+
+// The mother walks in with a kitten, sets it down, says goodbye and goes.
+async function deliver($: EngineInterface, now: number, room: number): Promise<string | null> {
+  if (delivery === undefined) return null
+  const { mother, kitten } = delivery
+  const walker = walkers.find(one => one.needId === DELIVERY)
+  if (delivery.stage === 'due') {
+    if (mode !== 'off' && room > 0) {
+      walkers.push({
+        guest: { id: DELIVERY, cat: mother, right: floor, pose: 'right', line: '', carrying: kitten },
+        goal: KITTEN_WIDTH, isLeaving: false, needId: DELIVERY,
+      })
+      delivery.stage = 'coming'
+      startPacing($)
+    } else if (mode === 'off' || now - delivery.since >= DELIVERY_WAITS) {
+      delivery = undefined
+      await update($, isArriving, () => false)
+      return 'Mew? Is this home?'
+    }
+    return null
+  }
+  const isGone = walker === undefined || walker.isLeaving
+  if (delivery.stage === 'coming' && (isGone || walker.guest.right <= walker.goal)) {
+    delivery.stage = 'staying'
+    delivery.leaveAt = now + GOODBYE_LASTS
+    await update($, isArriving, () => false)
+    if (walker !== undefined) {
+      delete walker.guest.carrying
+      walker.guest.pose = 'sit'
+      walker.guest.line = `${mother.name}: This is ${kitten.name}. Be kind to ${kitten.sex === 'male' ? 'him' : 'her'}.`
+      await show($)
+    }
+  }
+  if (delivery.stage === 'staying' && (isGone || now >= delivery.leaveAt)) {
+    delivery = undefined
+    if (walker !== undefined) {
+      walker.isLeaving = true
+      walker.guest.pose = 'left'
+      walker.guest.line = ''
+      startPacing($)
+    }
+    return 'Mew? Is this home?'
+  }
+  return null
+}
+
 // Runs every two seconds: read the others, then see who should be here.
 export async function meet(
   $: EngineInterface,
   here: { room: number; span: number; isFree: boolean; quietFor: number },
 ): Promise<Effects> {
-  const effects: Effects = { isYowling: false, event: null }
+  const effects: Effects = { isYowling: false, event: null, news: null }
   if (me === undefined) return effects
   const now = await $.clock.now()
   mode = ((await $.store.get('visits')) as Mode | undefined) ?? 'on'
@@ -261,6 +393,8 @@ export async function meet(
     await publish($)
   }
 
+  effects.news = (await deliver($, now, here.room)) ?? (await tendKittens($, now))
+
   const all = [...others, { ...me, beat: now }]
   const isGone = mode !== 'off' && isVisiting(all, me.id, now)
   if (isGone !== isOut) {
@@ -269,14 +403,15 @@ export async function meet(
   }
 
   const isHost = hostOf(all, now)?.id === me.id
-  const visits = isHost && mode !== 'off' ? visitorsOf(all, now) : []
+  // News waits until a mother has gone.
+  const visits = isHost && mode !== 'off' && delivery === undefined ? visitorsOf(all, now) : []
   const isPlayOver =
     !isHost || mode !== 'on' || visits.length > 0 || here.room === 0 || now >= playEnds ||
     !alive(others, now).some(one => one.id === me?.guest)
   if (me.guest !== null && isPlayOver) await endPlay($)
 
   for (const walker of walkers) {
-    if (walker.needId === '') continue
+    if (walker.needId === '' || walker.needId === DELIVERY) continue
     if (!visits.some(visit => visit.from.needId === walker.needId)) walker.isLeaving = true
   }
   visits.forEach((visit, index) => {
@@ -312,6 +447,7 @@ export async function shoo($: EngineInterface, id: string) {
   if (walker === undefined) return
   if (walker.needId === '') return endPlay($)
   walker.isLeaving = true
+  if (walker.needId === DELIVERY) return startPacing($)
   me.shooed = [...me.shooed, walker.needId].slice(-20)
   await publish($)
   startPacing($)
@@ -330,11 +466,27 @@ export async function describe($: EngineInterface): Promise<string> {
   const mine = myCat()
   const held = await friendsMap($)
   const lines = alive(others, now).map(one => {
-    const mood = feeling(scoreNow(held[pairOf(mine.name, one.cat.name)], now))
-    return `  ${one.cat.name.padEnd(12)}${one.project.padEnd(22)}${one.cat.coat}, ${one.cat.temper}, ${mood}`
+    const mood = feeling(scoreNow(held[pairOf(mine.id, one.cat.id)], now))
+    return `  ${one.cat.name.padEnd(13)}${one.project.padEnd(21)} ${mood}; ${one.cat.sex}, ${one.cat.temper}, ${one.cat.coat}`
   })
-  const top = `${mine.name} is ${mine.coat} and ${mine.temper}, and lives in ${me?.project ?? 'this project'}.`
+  const top = `${mine.name} lives in ${me?.project ?? 'this project'}: ${mine.sex}, ${mine.temper}, ${mine.coat}.`
   return lines.length === 0
     ? `${top}\nNo other cats are around. They live in your other open sessions.`
     : `${top}\nAlso around:\n${lines.join('\n')}`
+}
+
+export async function family($: EngineInterface): Promise<string> {
+  const now = await $.clock.now()
+  return familyText(((await $.store.get('cattery')) as Cattery | undefined) ?? EMPTY, myCat().id, now)
+}
+
+export async function nameCat($: EngineInterface, from: string, to: string): Promise<string> {
+  const now = await $.clock.now()
+  let problem = ''
+  await changeCattery($, held => {
+    const next = rename(held, from, to, now)
+    problem = typeof next === 'string' ? next : ''
+    return typeof next === 'string' ? held : next
+  })
+  return problem === '' ? `${from} is now ${to}.` : problem
 }
