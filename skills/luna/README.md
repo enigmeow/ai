@@ -49,14 +49,16 @@ You can also ask Claude about her ("What is the name of my cat?"). When a messag
 
 A new session starts with nobody home. After a few seconds the project's cat walks in from the far side of the window, or, in a new project, a mother brings a kitten. With no room to walk, it is simply there.
 
-Each project gets its own cat, with a coat, name and temperament that stay the same. If you open a second session in the same project, the first keeps its cat and the second gets another. Cats from your other sessions on the same computer visit the session you typed in last:
+Each project gets its own cat, with a coat, name and temperament that stay the same. If you open a second session in the same project, the first keeps its cat and the second gets another. To choose, name a session after a cat: `/rename Luna` brings Luna over if she lives in this project, and the session she was in gets another cat. Cats from your other sessions on the same computer visit the session you typed in last:
 
 - **Needs a yes, or has a question:** arrives after 30 seconds, taps after 90, yowls after 3 minutes. She leaves once it is answered; a click shoos her.
 - **Ended its reply with a question:** arrives after 2 minutes, taps after 7, never yowls.
 - **Finished:** walks through once.
 - **For fun:** about once an hour, when it is quiet, one drops by to sniff, nap, chase, hiss or steal a fish. Pairs of cats become friends or rivals over time.
 
-Sessions share small records in the mod's own store: project name, cat, kind of need and times. Nothing that was said is in them. Sessions meet only when they load Luna from the same place.
+A visitor names the session that sent it if you have named it, and otherwise its project.
+
+Sessions share small records in the mod's own store: project name, session name if you typed one, cat, kind of need and times. Nothing that was said is in them, nor a session title that Claude made up. Sessions meet only when they load Luna from the same place.
 
 ## Kittens
 

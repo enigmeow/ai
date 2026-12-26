@@ -4,7 +4,7 @@ import type { EngineInterface, Timer } from 'claude-code'
 import type { Cat, Cattery, Guest, Need, Presence, SocialEvent } from '../types'
 import { KITTEN_WIDTH, STROLL_WIDTH } from './cat'
 import {
-  EMPTY, LUNA, adopt, canMate, cardOf, familyText, hash, homeOf, isGrown, isMarvel, kittensOf, mate, newFounder, projectName, rename, rescueText, settle,
+  EMPTY, LUNA, adopt, canMate, cardOf, familyText, hash, homeOf, isGrown, isMarvel, kittensOf, litterNamed, mate, newFounder, projectName, rename, rescueText, settle,
   touch,
 } from './cattery'
 import { rngFrom } from './genes'
@@ -25,6 +25,8 @@ const FORGET_AFTER = 60 * 60_000
 const PACE = 200
 const NOTE_SEEN_EVERY = 10 * 60_000
 const DELIVERY = 'delivery'
+const LONGEST_NAME = 24
+const MOST_NAMES = 50
 const DELIVERY_WAITS = 20_000
 // With no room to walk in, her own cat is soon just there.
 const HOMECOMING_WAITS = 6_000
@@ -43,6 +45,7 @@ const isArriving = atom({ plugin: 'luna', key: 'isArriving' } as const, false)
 const isOutVisiting = atom({ plugin: 'luna', key: 'isOutVisiting' } as const, false)
 
 let me: Presence | undefined
+let title = ''
 let others: Presence[] = []
 let mode: Mode = 'on'
 let isOut = false
@@ -107,9 +110,10 @@ async function readAll($: EngineInterface, now: number) {
   others = found
 }
 
-// Of two sessions that want the same cat, the one open longer has it. Ids are random, so
+// Of two sessions that want the same cat, one named after it has it, then the one open longer. Ids are random, so
 // they only settle a tie. A record without a time is from an older version, so it was first.
 const wasFirst = (one: Presence, other: Presence): boolean => {
+  if ((one.isNamed === true) !== (other.isNamed === true)) return one.isNamed === true
   const [a, b] = [one.joined ?? 0, other.joined ?? 0]
   return a === b ? one.id < other.id : a < b
 }
@@ -118,6 +122,7 @@ const freeLitter = (now: number): number => {
   const taken = alive(others, now)
     .filter(one => one.project === me?.project && (me === undefined || wasFirst(one, me) || one.litter !== me.litter))
     .map(one => one.litter)
+  if (me?.isNamed === true && !taken.includes(me.litter)) return me.litter
   let litter = 0
   while (taken.includes(litter)) litter += 1
   return litter
@@ -193,7 +198,54 @@ export async function join($: EngineInterface) {
   await update($, kittens, () => [])
   await update($, isOutVisiting, () => false)
   await readAll($, now)
+  title = ''
+  if (wasHere) {
+    me.litter = before.litter
+    if (before.name !== undefined) me.name = before.name
+    if (before.isNamed === true) me.isNamed = true
+  }
   await setLitter($, freeLitter(now), wasHere)
+  await publish($)
+}
+
+const clean = (text: string): string => {
+  const plain = text.replace(/[\s\p{C}]+/gu, ' ').trim()
+  return plain.length > LONGEST_NAME ? `${plain.slice(0, LONGEST_NAME - 1)}…` : plain
+}
+
+// The session has a name. If a cat of this project has the same one, it comes here, and a
+// session that had it gets another. Other sessions are told only a name the person typed:
+// one that Claude made up may say what the conversation is about.
+export async function called($: EngineInterface, name: string, isTyped: boolean): Promise<void> {
+  if (me === undefined || name.trim() === '' || (name === title && !isTyped)) return
+  title = name
+  const names = ((await $.store.get('names')) as Record<string, string> | undefined) ?? {}
+  const label = clean(name)
+  if (isTyped) {
+    me.name = label
+    const { [me.id]: _, ...rest } = names
+    await $.store.set('names', Object.fromEntries([...Object.entries(rest), [me.id, label]].slice(-MOST_NAMES)))
+  } else if (names[me.id] === label) me.name = label
+  else delete me.name
+
+  const now = await $.clock.now()
+  await readAll($, now)
+  const held = ((await $.store.get('cattery')) as Cattery | undefined) ?? EMPTY
+  const litter = litterNamed(held, me.project, name)
+  if (litter !== undefined) {
+    const isElsewhere = litter !== me.litter
+    if (isElsewhere) {
+      await endPlay($)
+      for (const walker of walkers) walker.isLeaving = true
+      if (walkers.length > 0) startPacing($)
+    }
+    me.litter = litter
+    me.isNamed = true
+    // Another session may be named after it too, and have been first.
+    const free = freeLitter(now)
+    if (free !== litter) me.isNamed = false
+    if (isElsewhere) await setLitter($, free)
+  }
   await publish($)
 }
 
@@ -526,7 +578,7 @@ export async function describe($: EngineInterface): Promise<string> {
   const held = await friendsMap($)
   const lines = alive(others, now).map(one => {
     const mood = feeling(scoreNow(held[pairOf(mine.id, one.cat.id)], now))
-    return `  ${one.cat.name.padEnd(13)}${one.project.padEnd(21)} ${mood}; ${one.cat.sex}, ${one.cat.temper}, ${one.cat.coat}`
+    return `  ${one.cat.name.padEnd(13)}${(one.name ?? one.project).padEnd(21)} ${mood}; ${one.cat.sex}, ${one.cat.temper}, ${one.cat.coat}`
   })
   const top = `${mine.name} lives in ${me?.project ?? 'this project'}: ${mine.sex}, ${mine.temper}, ${mine.coat}.`
   return lines.length === 0

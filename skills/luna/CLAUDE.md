@@ -42,7 +42,8 @@ Edit a copy elsewhere and copy it back once it passes: where this folder is link
 - **Whole pixel cats are five rows tall.** With a three-row bubble that is all of the eight rows there are, so a line that wraps covers the ears.
 - **Pixels are chosen by `COLORTERM`**, which tests leave unset, so tests draw text unless the store says `art: 'pixel'`.
 - **A test may take five seconds**, and simulated hours are slow while something is mounted.
-- **The session open longest keeps the cat** (`joined`). Session ids are random and only settle ties.
+- **A session named after a cat has it (`isNamed`), then the session open longest (`joined`).** Session ids are random and only settle ties.
+- **Session names.** `classic.UserPromptSubmit` and `classic.SessionStart` carry `session_title` only once a name was given; titles that Claude Code makes up by itself never came (tried live on 2026-12-26). A bare `/rename` makes Claude choose from the conversation, so only names typed as `/rename Name` or `--name` are put in the shared records.
 - **Every session starts empty** (`isArriving`), so a test must let some seconds pass before it looks for her. Only a reload, known by a session record that is still fresh, skips the walk in.
 - **`home: null` means two things.** With `from`, the cat is at the rescue; without it, a kitten waiting for a project.
 - **Founders have `born: 0`.** They count as grown whatever the clock says; the test clock starts near zero.

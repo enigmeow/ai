@@ -586,3 +586,67 @@ test('the whole window: cats cross it, and are never drawn twice or outside it',
   await ui.unmount()
   await under.unmount()
 })
+
+test('a session named after a cat gets that cat, and the other session another', async ($, on) => {
+  const cats = ['ai#0', 'ai#1'].reduce<Resident[]>((all, home) => [...all, newFounder(all, home)], [])
+  const [luna, second] = cats as [Resident, Resident]
+  on('command.run', { command: 'rename' }, () => ({ text: 'ok' }) as never)
+  on('classic.UserPromptSubmit', () => ({}) as never)
+  const { db, other, pals, pass, mine } = await world($, on, '/x/ai', {
+    cattery: { cats }, 'session:old': {
+      ...{ id: 'old', project: 'ai', litter: 0, cat: cardOf(luna), need: null, needSince: 0, needId: '' },
+      ...{ joined: 1, typedAt: 0, beat: START, isFree: true, room: 3, shooed: [], guest: null },
+    },
+  })
+  pals.push(other('old', { project: 'ai', cat: cardOf(luna), joined: 1 }))
+  await pass(12)
+  expect(mine().cat.name).toBe(second.name)
+  const rename = (args: string) => $.command.run({ command: 'rename', args } as never)
+
+  // A job matches no cat.
+  await rename('fix login bug')
+  await pass(4)
+  expect(mine().cat.name).toBe(second.name)
+  expect(mine().name).toBe('fix login bug')
+
+  await rename('luna')
+  expect(mine().cat.name).toBe('Luna')
+  expect(mine().isNamed).toBe(true)
+  await pass(6)
+  // The older one does not take her back, even before it has moved over.
+  expect(mine().cat.name).toBe('Luna')
+
+  pals[0]!.one.litter = 1
+  await rename('something else')
+  await pass(4)
+  expect(mine().cat.name).toBe('Luna')
+  // A bare /rename lets Claude choose from the conversation: not passed on, only compared.
+  await rename('')
+  await $.classic.UserPromptSubmit({ prompt: 'hi', session_title: 'secret-plan' } as never)
+  expect(mine().name).toBeUndefined()
+  expect(JSON.stringify([...db])).not.toContain('secret-plan')
+  // A reload keeps the cat.
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(mine().cat.name).toBe('Luna')
+  expect(mine().isNamed).toBe(true)
+})
+
+test('my session gives its cat up to one named after it', async ($, on) => {
+  const { clock, other, pals, pass, mine } = await world($, on)
+  await pass(10)
+  expect(mine().cat.name).toBe('Luna')
+  pals.push(other('new', { project: 'ai', joined: clock.now(), isNamed: true }))
+  await pass(4)
+  expect(mine().litter).toBe(1)
+  expect(mine().cat.name === 'Luna').toBe(false)
+})
+
+test('a visitor says which session sent it', async ($, on) => {
+  const { clock, other, pals, pass } = await world($, on)
+  const ui = await $.ui.mount(CELL as never)
+  await pass(20)
+  pals.push(other('api', { name: 'login work', need: 'permission', needSince: clock.now() - 60_000 }))
+  await pass(6)
+  expect(await ui.find({ type: 'Text', text: /login work needs a yes or no/ })).toBeDefined()
+  await ui.unmount()
+})

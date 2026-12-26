@@ -50,6 +50,14 @@ export const projectName = (root: string): string =>
 
 export const homeOf = (project: string, litter: number): string => `${project}#${litter}`
 
+// Which of a project's homes the cat of that name lives in.
+export const litterNamed = (cattery: Cattery, project: string, name: string): number | undefined => {
+  const wanted = name.trim().toLowerCase()
+  const home = cattery.cats.find(cat =>
+    cat.name.toLowerCase() === wanted && cat.home !== null && cat.home.slice(0, cat.home.lastIndexOf('#')) === project)?.home
+  return home == null ? undefined : Number(home.slice(home.lastIndexOf('#') + 1))
+}
+
 // Names were once drawn from the first 24, before cats had genes. A cat met then keeps its name.
 const FIRST_NAMES = 24
 

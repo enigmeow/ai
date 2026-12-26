@@ -64,6 +64,10 @@ export type Presence = {
   needId: string
   // When the session began; older versions of the mod leave it out.
   joined?: number
+  // What the person called the session. Never a title that Claude made up from the conversation.
+  name?: string
+  // The session is named after this cat, so the cat is not given to an older one.
+  isNamed?: boolean
   typedAt: number
   beat: number
   isFree: boolean

@@ -7,7 +7,7 @@ import {
   textPicture, watch,
 } from './cat'
 import {
-  answered, ask, bringHome, currentMode, describe, didClaudeAsk, family, hasGuests, kittenNames, join, keyOf, leave, meet, myCat, nameCat, rescue, rest, roomFor,
+  answered, ask, bringHome, called as sessionCalled, currentMode, describe, didClaudeAsk, family, hasGuests, kittenNames, join, keyOf, leave, meet, myCat, nameCat, rescue, rest, roomFor,
   setMode, share, shoo, typed,
 } from './society'
 import { cardOf, newFounder } from './cattery'
@@ -72,6 +72,7 @@ const TOPICS: Record<string, string> = {
     '  She taps after a minute and a half, and yowls after three.',
     '  If Claude ended with a question she comes after 2 minutes, more politely.',
     '  A finished session sends its cat through once.',
+    '  They say which session sent them, if you have named it with /rename.',
     '  About once an hour, when it is quiet, one drops by to play, nap or steal a fish.',
     '  Click a visitor to send it home.',
     '  /luna visits news keeps only the useful visits; off stops them all.',
@@ -86,6 +87,7 @@ const TOPICS: Record<string, string> = {
   rescue: [
     'Cat rescue',
     '  Cats are never deleted. /luna rescue lists all who are in no open session.',
+    '  /rename Luna brings Luna to this session, if she lives in this project.',
     '  /luna adopt Name moves one in here. The cat who lived here goes to the rescue,',
     '  and can be adopted back. Luna stays in her own project.',
   ].join('\n'),
@@ -371,6 +373,12 @@ const aboutCat = async ($: EngineInterface): Promise<string> => {
   ].join(' ')
 }
 
+const nameSession = async ($: EngineInterface, name: string, isTyped: boolean) => {
+  const before = myCat().id
+  await sessionCalled($, name, isTyped)
+  if (isOut && myCat().id !== before) await goHome($)
+}
+
 const guestPicture = (guest: Guest, beats: number, isPixel: boolean): Picture => {
   const pose = guest.heading ?? guest.pose
   const beat = guest.heading === undefined ? beats : Math.floor(guest.right / 2)
@@ -622,6 +630,24 @@ export const register: Register = on => {
   })
 
   // Something needs the person: note when it began and when it was settled.
+  // Claude Code tells a mod only of names that were given, not of titles it made up by itself.
+  // After a bare /rename Claude picks the name, so that one is not taken as typed.
+  on('command.run', { command: 'rename' }, async ($, e, next) => {
+    const result = await next(e)
+    if (e.args.trim() !== '') await nameSession($, e.args, true)
+
+    return result
+  })
+  on('classic.SessionStart', async ($, e, next) => {
+    if (e.session_title !== undefined) await nameSession($, e.session_title, e.source === 'startup')
+
+    return next(e)
+  })
+  on('classic.UserPromptSubmit', async ($, e, next) => {
+    if (e.session_title !== undefined) await nameSession($, e.session_title, false)
+
+    return next(e)
+  })
   on('classic.PermissionRequest', async ($, e, next) => {
     if (e.tool_name !== 'AskUserQuestion') await ask($, `${e.agent_id ?? ''}|${e.tool_name}`, 'permission')
 

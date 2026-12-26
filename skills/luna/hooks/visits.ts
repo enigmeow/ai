@@ -59,10 +59,11 @@ export const endsWithQuestion = (answer: string): boolean => {
 }
 
 export const newsLine = ({ from, stage }: Visit): string => {
-  const { project, need } = from
-  if (stage === 'pass') return `${project} is done.`
-  if (stage === 'yowl') return `MROWW! ${project} is still waiting!`
+  const { need } = from
+  const place = from.name ?? from.project
+  if (stage === 'pass') return `${place} is done.`
+  if (stage === 'yowl') return `MROWW! ${place} is still waiting!`
   const wants =
     need === 'permission' ? 'needs a yes or no' : need === 'question' ? 'has a question' : 'asked you something'
-  return stage === 'tap' ? `*tap tap* ${project} ${wants}.` : `${project} ${wants}.`
+  return stage === 'tap' ? `*tap tap* ${place} ${wants}.` : `${place} ${wants}.`
 }
