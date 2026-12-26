@@ -30,6 +30,8 @@ Edit a copy elsewhere and copy it back once it passes: where this folder is link
 ## Learned the hard way
 
 - **Floating room is about 40 columns by 8 rows**, whatever the window size (measured at 100, 150 and 220 columns on 2.1.358). Test at that size. Three cats of 13 columns just fit; long lines must wrap.
+- **Two layers, one set of coordinates.** `right` and `up` count from the corner by the prompt. Within `span` and `height` a cat is drawn by `BesidePrompt`, over the text and clickable; beyond them by `Underlay`, which covers the window behind the text (terminal fullscreen only, no clicks, hidden while Claude asks something). `isFar` decides, so a cat is never in both. Behind double-spaced prose only slices of her show.
+- **`FOOT` is measured, not given.** The mod API does not say how tall the prompt is. With several lines typed, a far cat is partly hidden behind the prompt, and steps up as she nears it.
 - **She draws only in the fullscreen layout** (`"tui": "fullscreen"`) or the desktop app's Code tab, and not while a prompt or question is open.
 - **`$` goes only to top-level functions.** In an imported file they must be `function` declarations, not arrow constants. An `atom` must be a constant in the file that reads it.
 - **Never hook `tool.call` or `tool.run` without naming a tool.** That turns off features such as live output for every tool. Asks are noticed through `classic.PermissionRequest` and settled by `tool.run` on Bash, `classic.PostToolUse`, or the end of the turn.
@@ -53,5 +55,7 @@ Edit a copy elsewhere and copy it back once it passes: where this folder is link
 The tests do not cover real sessions. Open two in fullscreen, leave one at a permission prompt, then type in the other. Its cat should arrive in about 30 seconds and leave when the prompt is answered. Sit and leave have been seen live; tap, yowl and play only in tests.
 
 For a delivery, open sessions in a project with a male, in `ai`, then in a third project: the mother should bring a kitten within a few seconds. Seen live on 2026-12-26. Litters after a nap, and kittens at their mother's side, have been seen only in tests.
+
+The whole window, seen live on 2026-12-26 at 120 by 32: coming home, a walk and a climb. Far visitors, and a mother with a kitten far out, only in tests or not at all.
 
 Pixels, seen live on 2026-12-26: faces at home, a walk, a climb, a visitor sitting with its bubble, purring and eating. Seen only on a drawn sheet or in tests: pixel kittens, naps, taps, yowls and hisses. Which of two sessions keeps the cat has been checked only in tests.

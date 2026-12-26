@@ -109,30 +109,33 @@ export const watch = (x: number): string[] => {
 
 const STRIDE = 2
 
-const across = (from: number, to: number, up: number): Spot[] => {
+const across = (from: number, to: number, up: number, stride = STRIDE): Spot[] => {
   const spots: Spot[] = []
   const pose = to > from ? 'left' : 'right'
-  const count = Math.ceil(Math.abs(to - from) / STRIDE)
+  const count = Math.ceil(Math.abs(to - from) / stride)
   for (let i = 1; i <= count; i += 1) {
-    const moved = Math.min(i * STRIDE, Math.abs(to - from))
+    const moved = Math.min(i * stride, Math.abs(to - from))
     spots.push({ right: to > from ? from + moved : from - moved, up, pose })
   }
   return spots
 }
 
+// A whole window is far, so she steps out.
+const strideFor = (span: number): number => Math.max(STRIDE, Math.min(5, Math.round(span / 40)))
+
 export const planWalk = (span: number): Spot[] => [
-  ...across(0, span, 0),
-  ...across(span, 0, 0),
+  ...across(0, span, 0, strideFor(span)),
+  ...across(span, 0, 0, strideFor(span)),
 ]
 
 // From the far end, back to her person.
-export const planCome = (span: number): Spot[] => across(span, 0, 0)
+export const planCome = (span: number): Spot[] => across(span, 0, 0, strideFor(span))
 
 // Out along the prompt, up over the conversation, a look around, and home.
 export const planClimb = (span: number, height: number): Spot[] => {
   const base = Math.floor(span * (0.2 + Math.random() * 0.4))
   const far = Math.floor(base + (span - base) * (0.4 + Math.random() * 0.6))
-  const top = Math.max(1, Math.floor(Math.min(height, 24) * (0.5 + Math.random() * 0.5)))
+  const top = Math.max(1, Math.floor(Math.min(height, 40) * (0.5 + Math.random() * 0.5)))
   const spots = across(0, base, 0)
   for (let up = 1; up <= top; up += 1) spots.push({ right: base, up, pose: 'climb' })
   spots.push(...across(base, far, top))

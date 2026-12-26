@@ -17,7 +17,7 @@ She plays with yarn while Claude works, pounces when a commit or test run succee
 | `/pet` | Pet her |
 | `/feed` | Give her a fish |
 | `/luna`, `/luna help` | A short list of commands. `/luna help habits`, `visitors`, `kittens`, `rescue` or `talk` says more |
-| `/luna walk`, `/luna climb` | Stroll along the prompt, or explore up over the conversation |
+| `/luna walk`, `/luna climb` | Stroll across the window, or climb up beside the conversation |
 | `/luna status` | Treats, pets, hunger, and settings |
 | `/luna family` | Parents, kittens and coats |
 | `/luna name Old New` | Rename a cat or kitten |
@@ -47,7 +47,7 @@ You can also ask Claude about her ("What is the name of my cat?"). When a messag
 
 ## Visitors
 
-A new session starts with nobody home. After a few seconds the project's cat walks in, or, in a new project, a mother brings a kitten. With no room to walk, it is simply there.
+A new session starts with nobody home. After a few seconds the project's cat walks in from the far side of the window, or, in a new project, a mother brings a kitten. With no room to walk, it is simply there.
 
 Each project gets its own cat, with a coat, name and temperament that stay the same. If you open a second session in the same project, the first keeps its cat and the second gets another. Cats from your other sessions on the same computer visit the session you typed in last:
 
@@ -89,8 +89,7 @@ Each character cell holds two pixels, so they are chunky. Real pictures would ne
 
 ## Good to know
 
-- Claude Code lets a mod float drawings only in a patch beside the prompt, about 40 columns by 8 rows, so walks and climbs stay within it.
-
+- In the fullscreen terminal the cats use the whole window. By the prompt, in a patch of about 40 columns by 8 rows, they are drawn over the conversation and you can click them. Further away they pass behind your text, never over it, and cannot be clicked. In the desktop app they stay in the patch.
 - She shows only in the fullscreen terminal layout and the desktop app's Code tab. Sounds play on macOS.
 - **Talk uses AI and is on by default.** At most once every 10 minutes, part of the last message and Claude's reply is sent to Claude Haiku through the session's own connection, which adds a little usage. `/luna talk off` stops it. Nothing else makes a model call; a message to Claude that mentions a cat carries a few extra lines.
 

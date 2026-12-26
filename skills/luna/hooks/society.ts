@@ -52,7 +52,9 @@ let resting: { need: 'asked' | 'finished' | null; since: number } = { need: null
 
 let walkers: Walker[] = []
 let pace: Timer | undefined
+// Where cats come in, and where the patch by the prompt begins.
 let floor = 0
+let near = 0
 let nextPlay = 0
 let playEnds = 0
 let lastPlaymate = ''
@@ -258,7 +260,9 @@ async function pacing($: EngineInterface) {
       continue
     }
     guest.heading = guest.right > goal ? 'right' : 'left'
-    const stride = guest.carrying !== undefined ? 1 : walker.isLeaving ? STEP_OUT : STEP_IN
+    const isFar = guest.right > near
+    const usual = guest.carrying !== undefined && !isFar ? 1 : walker.isLeaving ? STEP_OUT : STEP_IN
+    const stride = isFar ? Math.max(usual, Math.ceil(floor / 40)) : usual
     guest.right =
       guest.right > goal ? Math.max(goal, guest.right - stride) : Math.min(goal, guest.right + stride)
     isMoving = true
@@ -424,7 +428,7 @@ async function deliver($: EngineInterface, now: number, room: number): Promise<s
 // Runs every two seconds: read the others, then see who should be here.
 export async function meet(
   $: EngineInterface,
-  here: { room: number; span: number; isFree: boolean; quietFor: number },
+  here: { room: number; span: number; reach: number; isFree: boolean; quietFor: number },
 ): Promise<Effects> {
   const effects: Effects = { isYowling: false, event: null, news: null }
   if (me === undefined) return effects
@@ -432,7 +436,8 @@ export async function meet(
   mode = ((await $.store.get('visits')) as Mode | undefined) ?? 'on'
   await readAll($, now)
   if (me === undefined) return effects
-  floor = here.span
+  floor = here.reach
+  near = here.span
   const litter = freeLitter(now)
   const isRenamed = litter !== me.litter
   if (isRenamed) await setLitter($, litter)

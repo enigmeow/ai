@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { Cat, Look, Mood, Spot } from '../types'
+import type { Cat, Guest, Look, Mood, Spot } from '../types'
 import {
   ART, CLIMB, KITTEN_WIDTH, LINES, STROLL, STROLL_WIDTH, TROUBLE, WIDTH, catRows, guestRows, isGoodNews, kittenRows, planClimb, planCome, planWalk,
   textPicture, watch,
@@ -140,6 +140,16 @@ let isOut = false
 let span = 0
 let height = 0
 let floatRows = 0
+let isTall = false
+// The whole window, once Claude Code has asked for what lies under it. By the prompt a cat is
+// drawn over the text and can be clicked; beyond that patch she is drawn behind it.
+let stage = { columns: 0, rows: 0 }
+// Where her paws are by the prompt: over its two rules, a line of input, the footer and a blank
+// row. Measured, so that she does not step up or down between the two.
+const FOOT = 5
+const reach = (): number => (span > 0 ? Math.max(span, stage.columns - STROLL_WIDTH) : 0)
+const ceiling = (): number => (span > 0 ? Math.max(height, stage.rows - FOOT - BODY_ROWS) : height)
+const isFar = (right: number, up = 0): boolean => stage.columns > 0 && (right > span || up > height)
 // Pixels need a terminal with full color; elsewhere she is made of text.
 let art: 'pixel' | 'text' = 'text'
 let walking: Timer | undefined
@@ -257,7 +267,7 @@ const tick = async ($: EngineInterface) => {
   }
   const isQuiet = !isWorking && now - lastActive >= ROAM_AFTER_QUIET
   if (canRoam && isQuiet && !hasGuests() && mood === 'idle' && !isOut && span > 0 && now >= nextRoam) {
-    await goOut($, height >= 3 && Math.random() < 0.5 ? planClimb(span, height) : planWalk(span))
+    await goOut($, ceiling() >= 3 && Math.random() < 0.5 ? planClimb(span, ceiling()) : planWalk(reach()))
   }
   if (mood === 'idle' && !isOut && now >= nextChatter) {
     const kitten = pick(kittenNames())
@@ -278,7 +288,7 @@ const roomHere = (): number => (isAway ? 0 : roomFor(span + STROLL_WIDTH, floatR
 const mingle = async ($: EngineInterface) => {
   const now = await $.clock.now()
   const { isYowling, event, news } = await meet($, {
-    room: roomHere(), span, isFree: !isAway && !isWorking, quietFor: isWorking ? 0 : now - lastActive,
+    room: roomHere(), span, reach: reach(), isFree: !isAway && !isWorking, quietFor: isWorking ? 0 : now - lastActive,
   })
   if (hasGuests() && isOut && event === null) await goHome($)
   if (news !== null) await feel($, 'purring', news)
@@ -286,7 +296,7 @@ const mingle = async ($: EngineInterface) => {
     await feel($, 'puffed', '')
     $.clock.after(1, () => void meow($))
   }
-  if (event === 'chase') await goOut($, planWalk(span))
+  if (event === 'chase') await goOut($, planWalk(reach()))
   else if (event === 'hiss' || event === 'theft' || event === 'spot') await feel($, 'puffed', '')
   else if (event === 'nap' || event === 'sniff') await feel($, 'purring', '')
 }
@@ -327,7 +337,7 @@ const answerCall = async ($: EngineInterface, heard: Heard): Promise<string> => 
   if (isOut) await goHome($)
   if (!will || heard === 'scold') await feel($, 'puffed', words)
   else if (heard === 'feed') return feed($)
-  else if (heard === 'explore' && span > 0) await goOut($, height >= 3 ? planClimb(span, height) : planWalk(span))
+  else if (heard === 'explore' && span > 0) await goOut($, ceiling() >= 3 ? planClimb(span, ceiling()) : planWalk(reach()))
   else if (heard === 'play') {
     await feel($, 'happy', words)
     $.clock.after(1_500, () => void romp($).catch(() => undefined))
@@ -339,13 +349,13 @@ const answerCall = async ($: EngineInterface, heard: Heard): Promise<string> => 
       lastActive -= NAP_AFTER
       await show($)
     }
-    if (heard === 'come' && !wasOut && !hasGuests() && span > 0) await goOut($, planCome(span))
+    if (heard === 'come' && !wasOut && !hasGuests() && span > 0) await goOut($, planCome(reach()))
   }
   return words
 }
 
 const romp = async ($: EngineInterface) => {
-  if (!isAway && !isOut && !hasGuests() && span > 0) await goOut($, planWalk(span))
+  if (!isAway && !isOut && !hasGuests() && span > 0) await goOut($, planWalk(reach()))
 }
 
 const aboutCat = async ($: EngineInterface): Promise<string> => {
@@ -359,6 +369,34 @@ const aboutCat = async ($: EngineInterface): Promise<string> => {
     '/luna friends, /luna rescue or /luna help. You cannot see or move the cat.',
     'Use this only if they are asking about their cat; otherwise do not mention it.',
   ].join(' ')
+}
+
+const guestPicture = (guest: Guest, beats: number, isPixel: boolean): Picture => {
+  const pose = guest.heading ?? guest.pose
+  const beat = guest.heading === undefined ? beats : Math.floor(guest.right / 2)
+  return isPixel
+    ? outPicture(guest.cat.fur, pose, beat, guest.cat.isSmall, isTall)
+    : textPicture(guestRows(pose, beat, guest.cat.isSmall), guest.cat.fur, STROLL_WIDTH)
+}
+
+const walkPicture = (mine: Cat, at: Spot, beats: number, isPixel: boolean): Picture => {
+  const beat = Math.floor((at.right + 1) / 2) + at.up
+  if (isPixel) return outPicture(mine.fur, at.pose, at.pose === 'sit' ? beats : beat, mine.isSmall, isTall)
+  const rows = mine.isSmall
+    ? catRows('idle', beat % 2, true)
+    : at.pose === 'sit' ? ART.idle[0] : at.pose === 'climb' ? CLIMB[at.up % 2] : STROLL[at.pose][beat % 2]
+  return textPicture(rows ?? [], mine.fur, STROLL_WIDTH)
+}
+
+const smallPicture = (kitten: Cat, index: number, beats: number, isPixel: boolean): Picture =>
+  isPixel
+    ? kittenPicture(kitten.fur, index, beats)
+    : textPicture(kittenRows(index, beats), kitten.fur, KITTEN_WIDTH)
+
+// Kittens trail after a mother out walking.
+const behind = (at: Spot | null, index: number): number => {
+  if (at === null || at.up > 0) return index * KITTEN_WIDTH
+  return at.pose === 'right' ? at.right + STROLL_WIDTH + index * KITTEN_WIDTH : at.right - (index + 1) * KITTEN_WIDTH
 }
 
 export const register: Register = on => {
@@ -487,11 +525,11 @@ export const register: Register = on => {
     if (word === 'walk' || word === 'climb') {
       if (isAway) await hide($, false)
       // Drawing her is what measures the room, so ask after she is shown.
-      if (span <= 0 || (word === 'climb' && height < 1)) {
+      if (span <= 0 || (word === 'climb' && ceiling() < 1)) {
         return { text: `${myCat().name} has no room to ${word} here.`, isTextDisplayOnly: true }
       }
       lastActive = await $.clock.now()
-      await goOut($, word === 'climb' ? planClimb(span, height) : planWalk(span))
+      await goOut($, word === 'climb' ? planClimb(span, ceiling()) : planWalk(reach()))
 
       return {
         text: word === 'climb' ? `${myCat().name} goes exploring.` : `${myCat().name} goes for a stroll.`,
@@ -661,7 +699,7 @@ export const register: Register = on => {
     const mine = (await read($, resident)) ?? SOMECAT
     const isPixel = art === 'pixel' && e.surface === 'terminal'
     // A whole cat needs five rows, and a line of speech above it three.
-    const isTall = isPixel && e.props.floatRows >= BODY_ROWS + 3
+    isTall = isPixel && e.props.floatRows >= BODY_ROWS + 3
     const lines = (picture: Picture) => picture.map(row => (
       <Text wrap="truncate-end">
         {row.map(run => (
@@ -719,11 +757,7 @@ export const register: Register = on => {
     )
     const rowsOf = (cat: Cat) => (isTall && !cat.isSmall ? BODY_ROWS : 3)
     const visitors = guests.map(guest => {
-      const pose = guest.heading ?? guest.pose
-      const beat = guest.heading === undefined ? now.frame : Math.floor(guest.right / 2)
-      const picture = isPixel
-        ? outPicture(guest.cat.fur, pose, beat, guest.cat.isSmall, isTall)
-        : textPicture(guestRows(pose, beat, guest.cat.isSmall), guest.cat.fur, STROLL_WIDTH)
+      const picture = guestPicture(guest, now.frame, isPixel)
 
       return (
         <Box position="absolute" anchor="above" right={guest.right} width={STROLL_WIDTH} height={picture.length}>
@@ -743,12 +777,8 @@ export const register: Register = on => {
         : null
 
     const at = await read($, spot)
-    // Kittens keep out of the way of visitors, and trail after a mother out walking.
+    // Kittens keep out of the way of visitors.
     const young = guests.length > 0 || e.props.floatRows < 7 ? [] : await read($, kittens)
-    const behind = (index: number): number => {
-      if (at === null || at.up > 0) return index * KITTEN_WIDTH
-      return at.pose === 'right' ? at.right + STROLL_WIDTH + index * KITTEN_WIDTH : at.right - (index + 1) * KITTEN_WIDTH
-    }
     const small = (kitten: Cat, index: number, right: number) => (
       <Box
         position="absolute"
@@ -757,12 +787,13 @@ export const register: Register = on => {
         width={KITTEN_WIDTH}
         flexDirection="column"
       >
-        {lines(isPixel
-          ? kittenPicture(kitten.fur, index, now.frame)
-          : textPicture(kittenRows(index, now.frame), kitten.fur, KITTEN_WIDTH))}
+        {lines(smallPicture(kitten, index, now.frame, isPixel))}
       </Box>
     )
-    const brood = young.map((kitten, index) => small(kitten, index, behind(index)))
+    const brood = young.flatMap((kitten, index) => {
+      const right = behind(at, index)
+      return isFar(right) ? [] : [small(kitten, index, right)]
+    })
     // Carried in front of her, as cats do.
     const carried = guests.flatMap(guest =>
       guest.carrying === undefined ? [] : [small(guest.carrying, 0, guest.right - KITTEN_WIDTH)])
@@ -775,26 +806,23 @@ export const register: Register = on => {
       )
     }
     if (at !== null && span > 0) {
-      const beat = Math.floor((at.right + 1) / 2) + at.up
-      const rows = mine.isSmall
-        ? catRows('idle', beat % 2, true)
-        : at.pose === 'sit' ? ART.idle[0] : at.pose === 'climb' ? CLIMB[at.up % 2] : STROLL[at.pose][beat % 2]
-      const picture = isPixel
-        ? outPicture(mine.fur, at.pose, at.pose === 'sit' ? now.frame : beat, mine.isSmall, isTall)
-        : textPicture(rows ?? [], mine.fur, STROLL_WIDTH)
+      const picture = walkPicture(mine, at, now.frame, isPixel)
+      const isOver = !isFar(at.right, at.up)
 
       return (
         <Box width={WIDTH} height={3}>
-          <Box
-            position="absolute"
-            anchor="above"
-            right={Math.min(at.right, span)}
-            bottom={Math.min(at.up, height)}
-            width={STROLL_WIDTH}
-            height={picture.length}
-          >
-            {draw('mine', picture, STROLL_WIDTH)}
-          </Box>
+          {isOver && (
+            <Box
+              position="absolute"
+              anchor="above"
+              right={Math.min(at.right, span)}
+              bottom={Math.min(at.up, height)}
+              width={STROLL_WIDTH}
+              height={picture.length}
+            >
+              {draw('mine', picture, STROLL_WIDTH)}
+            </Box>
+          )}
           {brood}
           {visitors}
           {theirs}
@@ -820,6 +848,57 @@ export const register: Register = on => {
         {brood}
         {visitors}
         {theirs}
+      </Box>
+    )
+  })
+
+  // Beyond the patch by the prompt: the same cats, behind the text.
+  on('ui.render', { component: 'Underlay' }, async ($, e, next) => {
+    stage = { columns: e.props.columns, rows: e.props.rows }
+    if (await read($, isHidden)) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    const isPixel = art === 'pixel'
+    const at = await read($, spot)
+    const all = await read($, visiting)
+    const far = all.filter(guest => isFar(guest.right))
+    const isWalking = at !== null && !(await read($, isArriving)) && !(await read($, isOutVisiting))
+    const young = isWalking && all.length === 0 ? await read($, kittens) : []
+    if (far.length === 0 && (!isWalking || (!isFar(at.right, at.up) && young.length === 0))) return next(e)
+
+    const { frame: beats } = await read($, look)
+    const mine = (await read($, resident)) ?? SOMECAT
+    const put = (picture: Picture, right: number, up: number, width: number) => (
+      <Box
+        position="absolute"
+        left={Math.max(0, stage.columns - right - width)}
+        bottom={FOOT + up}
+        width={width}
+        height={picture.length}
+        flexDirection="column"
+      >
+        {picture.map(row => (
+          <Text wrap="truncate-end">
+            {row.map(run => (
+              <Text {...(run.color ? { color: run.color } : {})} {...(run.bg ? { backgroundColor: run.bg } : {})}>
+                {run.text}
+              </Text>
+            ))}
+          </Text>
+        ))}
+      </Box>
+    )
+
+    return (
+      <Box width={stage.columns} height={stage.rows}>
+        {isWalking && isFar(at.right, at.up)
+          && put(walkPicture(mine, at, beats, isPixel), at.right, at.up, STROLL_WIDTH)}
+        {young.flatMap((kitten, index) => {
+          const right = behind(at, index)
+          return isFar(right) ? [put(smallPicture(kitten, index, beats, isPixel), right, 0, KITTEN_WIDTH)] : []
+        })}
+        {far.map(guest => put(guestPicture(guest, beats, isPixel), guest.right, 0, STROLL_WIDTH))}
+        {far.flatMap(guest => guest.carrying === undefined ? []
+          : [put(smallPicture(guest.carrying, 0, beats, isPixel), guest.right - KITTEN_WIDTH, 0, KITTEN_WIDTH)])}
       </Box>
     )
   })

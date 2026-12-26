@@ -526,3 +526,63 @@ test('with no room to walk in, she is soon there', async ($, on) => {
   expect(await ui.find({ key: 'guest-delivery' })).toBeUndefined()
   await ui.unmount()
 })
+
+const UNDER = {
+  plugin: 'luna', component: 'Underlay', requestId: 'site:underlay', surface: 'terminal',
+  props: { columns: 160, rows: 45, isWorking: false, view: {} },
+} as const
+
+test('the whole window: cats cross it, and are never drawn twice or outside it', async ($, on) => {
+  const [luna, him] = couple() as [Resident, Resident]
+  const kitten = { ...luna, id: 'k', name: 'Fig', dam: LUNA, sire: him.id, generation: 1, born: START - 1000, home: null }
+  const at = await world($, on, '/x/ai', { cattery: { cats: [luna, him, kitten] }, art: 'pixel' })
+  const { clock, other, pals, pass, run } = at
+  const under = await $.ui.mount(UNDER as never)
+  const ui = await $.ui.mount(CELL as never)
+  // Where the grown cats behind the text are: from the left, and up from the foot.
+  const far = async () => (await under.findAll({ type: 'Box' }))
+    .map((one: any) => one.props).filter((props: any) => props.position === 'absolute')
+  const watch = async (seconds: number, key: string) => {
+    const seen = { lefts: [] as number[], tops: [] as number[], wasNear: false }
+    for (let i = 0; i < seconds * 5; i += 1) {
+      await clock.advance(200)
+      const boxes = await far()
+      for (const { left, bottom, width, height } of boxes) {
+        expect(left >= 0 && left + width <= 160 && bottom >= 5 && bottom + height <= 45).toBe(true)
+      }
+      const grown = boxes.filter((props: any) => props.width === 13)
+      const isNear = (await ui.find({ key })) !== undefined
+      expect(grown.length + (isNear ? 1 : 0) <= 1).toBe(true)
+      seen.wasNear ||= isNear
+      seen.lefts.push(...grown.map((props: any) => props.left))
+      seen.tops.push(...grown.map((props: any) => props.bottom))
+    }
+    return seen
+  }
+  // She comes home from the far side.
+  const home = await watch(10, 'guest-delivery')
+  expect(Math.min(...home.lefts) < 10).toBe(true)
+  expect(await ui.find({ key: 'luna' })).toBeDefined()
+
+  await run('walk')
+  const walk = await watch(26, 'luna')
+  expect(Math.min(...walk.lefts)).toBe(0)
+  expect(walk.wasNear).toBe(true)
+  await run('climb')
+  const climb = await watch(30, 'luna')
+  expect(Math.max(...climb.tops) > 5 + 8).toBe(true)
+  expect((await far()).length).toBe(0)
+
+  // A visitor ends up by the prompt, where a click reaches it.
+  pals.push(other('api', { cat: cardOf(him), need: 'permission', needSince: clock.now() - 60_000 }))
+  pals[0]!.beat()
+  await pass(4)
+  expect((await far()).length > 0).toBe(true)
+  await pass(8)
+  expect((await far()).length).toBe(0)
+  expect(await ui.find({ key: 'guest-api' })).toBeDefined()
+  await run('hide')
+  expect((await far()).length).toBe(0)
+  await ui.unmount()
+  await under.unmount()
+})
