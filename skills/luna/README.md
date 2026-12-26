@@ -39,7 +39,7 @@ Call her in a short message and she answers at once. Claude never sees it, so it
 | "Luna, come play!" | pounces and runs about |
 | "good girl Luna", "I love you Luna" | purrs |
 | "are you hungry Luna?" | eats a fish |
-| "go to sleep", "go explore", "get down", with her name | does it |
+| "go to sleep", "go explore", "go play on the screen", "get down", with her name | does it |
 
 Temperament counts: a grump may just say "No." Each cat answers to its own name, and all of them to "kitty". Every word has to be one that people say to cats, so "Luna, fix the tests" goes to Claude, and so does anything in doubt. Claude Code prints one line when a mod keeps a message, "Prompt dropped by a hook:", and her answer follows it.
 

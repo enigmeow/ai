@@ -23,7 +23,11 @@ const SMALL_WORDS = words(
   + "me my i you you're your are is it it's a an the and or so very such little girl boy baby cat who who's whos "
   + 'with sit lap again more where what up sup doing how',
 )
-const KNOWN = new Set([...ASKS.flatMap(([, them]) => them), ...SMALL_WORDS])
+// Where she may go. These are words of work too, so they count only after one of the openers.
+const PLACES = words('screen window whole all around across side edge corner top bottom left right outside this')
+const OPENERS = words("go come play explore climb wander stroll roam walk chase get let's lets")
+const POLITE = words('hey hi hello ok okay oh now please good girl boy')
+const KNOWN = new Set([...ASKS.flatMap(([, them]) => them), ...SMALL_WORDS, ...PLACES])
 const ANY_CAT = ['kitty', 'kitten']
 const LONGEST = 90
 
@@ -39,6 +43,8 @@ export const hear = (text: string, name: string, didClaudeAsk: boolean): Heard |
   if (rest === said || !/^[a-z' ,.!?~]*$/.test(rest)) return null
   const others = rest.split(/[^a-z']+/).filter(word => word !== '')
   if (!others.every(word => KNOWN.has(word))) return null
+  const opener = others.find(word => !POLITE.includes(word)) ?? ''
+  if (others.some(word => PLACES.includes(word)) && !OPENERS.includes(opener)) return null
   const heard = ASKS.find(([, them]) => others.some(word => them.includes(word)))?.[0]
   // "Luna", or "no, Luna", may be the answer to what Claude just asked.
   if (didClaudeAsk && (heard === undefined || heard === 'scold')) return null

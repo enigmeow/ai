@@ -8,7 +8,8 @@ test('what is said to a cat is heard', () => {
     ['good girl, Luna', 'praise'], ['I love you luna', 'praise'], ['are you hungry luna?', 'feed'],
     ['Luna, go to sleep', 'sleep'], ['luna go explore', 'explore'], ['get down from there luna!', 'home'],
     ['Hi Luna', 'greet'], ['LUNA!!!', 'greet'], ['luna what are you doing?', 'unsure'], ['bad kitty', 'scold'],
-    ['Luna, you’re so cute', 'praise'],
+    ['Luna, you’re so cute', 'praise'], ['luna, go play on the screen', 'play'], ['hey luna, please go explore the whole window', 'explore'],
+    ['Luna, climb to the top!', 'explore'], ['go play outside kitty', 'play'], ['come over to this side luna', 'come'],
   ] as const) expect([text, hear(text, 'Luna', false)]).toEqual([text, heard])
   expect(hear('come here Pixel 2', 'Pixel 2', false)).toBe('come')
 })
@@ -19,6 +20,7 @@ test('work, and anything in doubt, goes to Claude', () => {
     'does luna sleep too much?', 'come here', 'good job', 'luna.ts', 'pet luna 3 times', '/luna walk', 'commit and push luna',
     'feed luna\nand run the tests', 'luna-cat', 'add treats to luna', 'why did luna come here',
     `luna ${'come '.repeat(30)}`, '', 'yes, luna', 'play', 'lunar play', 'install kitty', 'luna? come here domino',
+    'the luna screen is down', 'luna window', 'is luna on the left or right', 'the walk on the luna screen', 'luna, all good',
   ]) expect([text, hear(text, 'Luna', false)]).toEqual([text, null])
   // Answers to a question of Claude's.
   for (const text of ['Luna', 'luna!', 'no, luna']) expect(hear(text, 'Luna', true)).toBe(null)
