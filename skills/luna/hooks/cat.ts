@@ -1,4 +1,5 @@
-import type { Mood, Spot } from '../types'
+import type { Coat, Guest, Mood, Spot } from '../types'
+import { COATS } from './cats'
 
 export const WIDTH = 11
 
@@ -130,28 +131,49 @@ export const planClimb = (span: number, height: number): Spot[] => {
 
 export type Run = { text: string; color: string }
 
-const FUR = '#E08A3C'
-const EYES = '#3FA66B'
 const PINK = '#E8709A'
 const YARN = '#4A90D9'
 const DREAM = '#9A86D6'
 
-const colorOf = (char: string): string => {
+const colorOf = (char: string, coat: Coat, column: number): string => {
   if (char === '♥' || char === '.') return PINK
   if (char === '@') return YARN
   if (char === 'z' || char === 'Z') return DREAM
   if (char === '*' || char === '!') return '#D9A514'
-  return char === 'o' || char === 'O' ? EYES : FUR
+  const { fur, patch, eyes } = COATS[coat]
+  if (char === 'o' || char === 'O') return eyes
+  return column > 3 ? patch : fur
 }
 
 // One row as runs of a color.
-export const paint = (row: string): Run[] => {
+export const paint = (row: string, coat: Coat): Run[] => {
   const runs: Run[] = []
-  for (const char of row) {
+  ;[...row].forEach((char, column) => {
     const last = runs[runs.length - 1]
-    const color = char === ' ' && last ? last.color : colorOf(char)
+    const color = char === ' ' && last ? last.color : colorOf(char, coat, column)
     if (last?.color === color) last.text += char
     else runs.push({ text: char, color })
-  }
+  })
   return runs
+}
+
+const GUEST_ART: Record<Guest['pose'], readonly (readonly string[])[]> = {
+  left: STROLL.left,
+  right: STROLL.right,
+  sit: ART.idle,
+  tap: [
+    [' /\\_/\\', '( o.o )', ' > ^ </'],
+    [' /\\_/\\', '( o.o )', ' > ^ <_ *'],
+  ],
+  yowl: [
+    [' /\\_/\\  \\_/', '( >O< )/', ' > ^ <  ~'],
+    [' /\\_/\\', '( >O< )__', ' > ^ <  (_/'],
+  ],
+  nap: ART.asleep,
+  hiss: ART.puffed,
+}
+
+export const guestRows = (pose: Guest['pose'], beat: number): readonly string[] => {
+  const frames = GUEST_ART[pose]
+  return frames[Math.abs(beat) % frames.length] ?? []
 }

@@ -4,7 +4,7 @@ const CELL = {
   plugin: 'luna',
   component: 'BesidePrompt',
   requestId: 'beside',
-  props: { maxColumns: 40, floatRows: 10, floatColumns: 80, isWorking: false, view: {} },
+  props: { maxColumns: 40, floatRows: 8, floatColumns: 40, isWorking: false, view: {} },
 } as const
 
 for (const surface of ['terminal', 'desktop'] as const) {
@@ -15,6 +15,8 @@ for (const surface of ['terminal', 'desktop'] as const) {
     let isError = false
     on('command.register', (_, e) => ({ value: { command: e.name } }))
     on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('session.id', () => ({ value: 'me' }))
+    on('session.root', () => ({ value: '/x/ai' }))
     on('tool.call', () => (isError ? { result: 'no', isError: true } : { result: {} }) as never)
     await $.session.start({ cwd: '/', surface, isInteractive: true })
     const ui = await $.ui.mount({ ...CELL, surface })
@@ -54,6 +56,8 @@ test('Luna roams when it is quiet, unless told not to, and eats treats', async (
   on('audio.play', () => ({ value: undefined }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('session.id', () => ({ value: 'me' }))
+    on('session.root', () => ({ value: '/x/ai' }))
   on('prompt.submit', (_, e) => ({ text: e.text }) as never)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...CELL, surface: 'terminal' })
@@ -102,6 +106,8 @@ for (const surface of ['terminal', 'desktop'] as const) {
     })
     on('command.register', (_, e) => ({ value: { command: e.name } }))
     on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('session.id', () => ({ value: 'me' }))
+    on('session.root', () => ({ value: '/x/ai' }))
     on('prompt.submit', (_, e) => ({ text: e.text }) as never)
     on('turn.complete', (_, e) => ({ text: e.answer }))
     await $.session.start({ cwd: '/', surface, isInteractive: true })
@@ -146,7 +152,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await cat(/____/)).toBe(false)
 
     // A remark, at most one in ten minutes, and none for a subagent.
-    await $.prompt.submit({ text: 'fix it' } as never)
+    await $.prompt.submit({ text: 'fix it', origin: { kind: 'composer' } } as never)
     await turn(1_000, { agentId: 'a1' })
     await clock.advance(10)
     expect(asks).toBe(0)
@@ -170,7 +176,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await run('talk off')
     for (let i = 0; i < 13; i += 1) {
       await clock.advance(5 * 60_000)
-      await $.prompt.submit({ text: 'more' } as never)
+      await $.prompt.submit({ text: 'more', origin: { kind: 'composer' } } as never)
       if (await says(/An hour already|Paws off|Water break/)) break
     }
     expect(await says(/An hour already|Paws off|Water break/)).toBe(true)
