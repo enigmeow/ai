@@ -28,6 +28,22 @@ She plays with yarn while Claude works, pounces when a commit or test run succee
 | `/luna hide`, `/luna show` | Send her away, bring her back |
 | `/luna roam on\|off`, `sound on\|off`, `talk on\|off` | Turn wandering, sounds, or remarks on or off |
 
+## Talking to her
+
+Call her in a short message and she answers at once. Claude never sees it, so it is free and works while Claude is busy.
+
+| Say | She |
+|---|---|
+| "come here Luna", "here kitty" | trots over |
+| "Luna, come play!" | pounces and runs about |
+| "good girl Luna", "I love you Luna" | purrs |
+| "are you hungry Luna?" | eats a fish |
+| "go to sleep", "go explore", "get down", with her name | does it |
+
+Temperament counts: a grump may just say "No." Each cat answers to its own name, and all of them to "kitty". Every word has to be one that people say to cats, so "Luna, fix the tests" goes to Claude, and so does anything in doubt. Claude Code prints one line when a mod keeps a message, "Prompt dropped by a hook:", and her answer follows it.
+
+You can also ask Claude about her ("What is the name of my cat?"). When a message mentions a cat, Claude is told her name, sex, coat, temperament, treats and pets.
+
 ## Visitors
 
 Each project gets its own cat, with a coat, name and temperament that stay the same. Cats from your other sessions on the same computer visit the session you typed in last:
@@ -67,11 +83,11 @@ Cats are never deleted, even when you never open their project again. `/luna res
 - Claude Code lets a mod float drawings only in a patch beside the prompt, about 40 columns by 8 rows, so walks and climbs stay within it.
 
 - She shows only in the fullscreen terminal layout and the desktop app's Code tab. Sounds play on macOS.
-- **Talk uses AI and is on by default.** At most once every 10 minutes, part of the last message and Claude's reply is sent to Claude Haiku through the session's own connection, which adds a little usage. `/luna talk off` stops it. Nothing else makes a model call.
+- **Talk uses AI and is on by default.** At most once every 10 minutes, part of the last message and Claude's reply is sent to Claude Haiku through the session's own connection, which adds a little usage. `/luna talk off` stops it. Nothing else makes a model call; a message to Claude that mentions a cat carries a few extra lines.
 
 ## Working on it
 
-Art and lines are in `hooks/cat.ts`, behavior in `hooks/register.tsx`, mouse handling in `hooks/luna-view.tsx`. For visitors: `hooks/genes.ts` holds the genetics, `hooks/coat.ts` turns them into colors, `hooks/cattery.ts` decides who lives where and who is born, `hooks/visits.ts` who visits and why, `hooks/social.ts` friendships, and `hooks/society.ts` runs it.
+Art and lines are in `hooks/cat.ts`, behavior in `hooks/register.tsx`, mouse handling in `hooks/luna-view.tsx`. For visitors: `hooks/genes.ts` holds the genetics, `hooks/coat.ts` turns them into colors, `hooks/cattery.ts` decides who lives where and who is born, `hooks/visits.ts` who visits and why, `hooks/social.ts` friendships, `hooks/talk.ts` what she understands, and `hooks/society.ts` runs it.
 
 ```bash
 claude plugin validate .

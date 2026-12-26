@@ -215,3 +215,78 @@ test('answers are not led by the name of the mod, and other commands are left al
     await ui.unmount()
   }
 })
+
+test('called by name she answers, and Claude hears only what is for Claude', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.store(on)
+  const entered: { text: string; context?: readonly string[] }[] = []
+  on('audio.play', () => ({ value: undefined }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'me' }))
+  on('session.root', () => ({ value: '/x/ai' }))
+  on('prompt.submit', (_, e) => {
+    entered.push({ text: e.text, ...(e.context ? { context: e.context } : {}) })
+    return { text: e.text } as never
+  })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  const fills: string[] = []
+  on('prompt.fill', (_, e) => {
+    fills.push(e.text)
+    return { isFilled: true, text: e.text } as never
+  })
+  on('prompt.change', (_, e) => ({ text: e.text }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const say = (text: string, more = {}) =>
+    $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false, ...more } as never) as Promise<{ drop?: string }>
+
+  const box = (text: string, kind = 'engine') => ($ as any).prompt.change({ text, cursor: 0, origin: { kind } })
+
+  // Where she is not drawn, nobody can be calling her.
+  await say('come here luna')
+  expect(entered.length).toBe(1)
+
+  const ui = await $.ui.mount({ ...CELL, surface: 'terminal' })
+  const sees = async (text: RegExp) => (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
+  expect((await say('Hey luna, come play luna!  come here luna!')).drop).toMatch(/^Luna: ./)
+  expect(entered.length).toBe(1)
+  expect(await sees(/>w<|\^\.\^/)).toBe(true)
+  // Her words are cleared from the box once; what the person types is left alone.
+  await box('Something else')
+  expect(fills).toEqual([])
+  await box('Hey luna, come play luna!  come here luna!')
+  expect(fills).toEqual([''])
+  await box('Hey luna, come play luna!  come here luna!')
+  expect(fills).toEqual([''])
+  await clock.advance(3_000)
+  expect(await sees(/"\s{3,}"/)).toBe(true)
+  await clock.advance(20_000)
+  await say('come here luna')
+  expect(await sees(/"\s{3,}"/)).toBe(true)
+  await clock.advance(20_000)
+  expect((await say('are you hungry luna?')).drop).toMatch(/^Luna gobbles up a fish/)
+  expect(await sees(/><>/)).toBe(true)
+  await say('go to sleep luna')
+  expect(await sees(/-\.-/)).toBe(true)
+  await clock.advance(5_000)
+  expect(await sees(/-\.-/)).toBe(true)
+  await $.command.run({ command: 'luna', args: 'hide' } as never)
+  await say('here kitty')
+  expect(await ui.find({ key: 'luna' })).toBeDefined()
+  expect(entered.length).toBe(1)
+
+  // Claude's: work, a picture, an answer to its question.
+  await say('luna, fix the tests')
+  await say('come here luna', { attachments: [{ type: 'image' }] })
+  await say('run the build')
+  expect(entered[3]).toEqual({ text: 'run the build' })
+  await $.turn.complete({ answer: 'What should I call it?', durationMs: 5, isAborted: false, turnId: 't', reason: 'answer' } as never)
+  await say('Luna')
+  expect(entered.length).toBe(5)
+
+  await say('What is the name of my cat?')
+  expect(entered[5]?.text).toBe('What is the name of my cat?')
+  const told = entered[5]?.context?.join() ?? ''
+  for (const fact of ['Luna', 'female', 'red mackerel tabby', 'bold', '1 treats']) expect(told).toContain(fact)
+  await ui.unmount()
+})

@@ -78,6 +78,8 @@ export const keyOf = (what: string, cat: Cat | undefined = me?.cat): string =>
 const SOMECAT = cardOf(newFounder([], 'ai#0'))
 export const myCat = (): Cat => me?.cat ?? SOMECAT
 export const kittenNames = (): readonly string[] => atHeel
+// Whether Claude's last word was a question.
+export const didClaudeAsk = (): boolean => me?.need === 'asked'
 export const hasGuests = (): boolean => walkers.length > 0
 export const currentMode = (): Mode => mode
 

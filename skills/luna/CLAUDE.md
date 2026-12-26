@@ -13,6 +13,7 @@ A Claude Code mod. `README.md` says what she does; `genetics.md` explains the co
 | `hooks/genes.ts` | Pure: genes, coats, coat names, breeding, kinship. A port of a C# engine: keep the order of random draws |
 | `hooks/coat.ts` | Pure: terminal colors for a coat |
 | `hooks/cattery.ts` | Pure: every cat there is, who gets which home, litters, names |
+| `hooks/talk.ts` | Pure: which messages are for the cat, and her answers |
 | `hooks/cat.ts` | Art, colors, lines, walking routes |
 | `hooks/luna-view.tsx` | Draws one cat and hears the mouse |
 
@@ -33,6 +34,8 @@ Edit a copy elsewhere and copy it back once it passes: where this folder is link
 - **Never hook `tool.call` or `tool.run` without naming a tool.** That turns off features such as live output for every tool. Asks are noticed through `classic.PermissionRequest` and settled by `tool.run` on Bash, `classic.PostToolUse`, or the end of the turn.
 - **The store depends on where the mod was loaded from.** Sessions using `--plugin-dir` and sessions using `~/.claude/skills` do not meet.
 - **The cattery is one shared record.** Change it only through `changeCattery`, which tries again when another session wrote first.
+- **A message kept from Claude goes back in the prompt box**, with a line "Prompt dropped by a hook: <reason>". A `prompt.change` hook empties the box. Answering without `next` instead of `drop` gives a worse line.
+- **`hear` must never take work.** It accepts a message only when every word is known cat talk; add words with care.
 - **`home: null` means two things.** With `from`, the cat is at the rescue; without it, a kitten waiting for a project.
 - **Founders have `born: 0`.** They count as grown whatever the clock says; the test clock starts near zero.
 - **`Math.random` cannot be replaced in tests.** Play and births use `dice`, seeded from the session id and start time, so a test can choose a session with the outcome it needs.

@@ -3,13 +3,15 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { Cat, Fur, Look, Mood, Spot } from '../types'
 import {
-  ART, CLIMB, KITTEN_WIDTH, LINES, STROLL, STROLL_WIDTH, TROUBLE, WIDTH, catRows, guestRows, isGoodNews, kittenRows, paint, planClimb, planWalk,
+  ART, CLIMB, KITTEN_WIDTH, LINES, STROLL, STROLL_WIDTH, TROUBLE, WIDTH, catRows, guestRows, isGoodNews, kittenRows, paint, planClimb, planCome, planWalk,
 } from './cat'
 import {
-  answered, ask, bringHome, currentMode, describe, family, hasGuests, kittenNames, join, keyOf, leave, meet, myCat, nameCat, rescue, rest, roomFor,
+  answered, ask, bringHome, currentMode, describe, didClaudeAsk, family, hasGuests, kittenNames, join, keyOf, leave, meet, myCat, nameCat, rescue, rest, roomFor,
   setMode, share, shoo, typed,
 } from './society'
 import { cardOf, newFounder } from './cattery'
+import { hear, mentionsCat, respond } from './talk'
+import type { Heard } from './talk'
 import { endsWithQuestion } from './visits'
 
 const TICK = 800
@@ -46,6 +48,7 @@ const HELP = [
   '/luna roam|sound|talk on|off',
   '/luna visits on|news|off',
   '',
+  'Or just say it: "come here Luna", "Luna, come play!", "good kitty"',
   'More: /luna help habits, visitors, kittens, rescue or talk',
 ].join('\n')
 const TOPICS: Record<string, string> = {
@@ -86,9 +89,12 @@ const TOPICS: Record<string, string> = {
   ].join('\n'),
   talk: [
     'Talking',
+    '  Call her in a short message: come here, come play, good girl, are you hungry,',
+    '  go explore, get down, go to sleep. She answers at once, and it is free.',
+    '  Use her name or "kitty". Anything that may be work goes to Claude instead.',
     '  Her remarks use AI: at most once every 10 minutes, part of your last message and',
     "  Claude's reply goes to Claude Haiku, which adds a little usage.",
-    '  /luna talk off stops it. Everything else is free.',
+    '  /luna talk off stops the remarks. Everything else is free.',
   ].join('\n'),
 }
 const VOICE = [
@@ -133,6 +139,10 @@ let span = 0
 let height = 0
 let walking: Timer | undefined
 let isWorking = false
+// Until she has been drawn, nobody can be talking to her.
+let isDrawn = false
+// What was last said to her, until the prompt box is rid of it.
+let called = ''
 let canRoam = true
 let nextRoam = 0
 let fedAt = 0
@@ -304,6 +314,48 @@ const feed = async ($: EngineInterface): Promise<string> => {
   return `${myCat().name} gobbles up a fish. Treats so far: ${treats}.${shared}`
 }
 
+// She was called, so she answers; Claude never hears of it.
+const answerCall = async ($: EngineInterface, heard: Heard): Promise<string> => {
+  if (isAway) await hide($, false)
+  const { will, line: words } = respond(heard, myCat().temper, Math.random())
+  const wasOut = isOut
+  if (isOut) await goHome($)
+  if (!will || heard === 'scold') await feel($, 'puffed', words)
+  else if (heard === 'feed') return feed($)
+  else if (heard === 'explore' && span > 0) await goOut($, height >= 4 ? planClimb(span, height) : planWalk(span))
+  else if (heard === 'play') {
+    await feel($, 'happy', words)
+    $.clock.after(1_500, () => void romp($).catch(() => undefined))
+  } else {
+    if (heard === 'praise') await pet($)
+    await feel($, 'purring', words)
+    if (heard === 'sleep') {
+      mood = 'asleep'
+      lastActive -= NAP_AFTER
+      await show($)
+    }
+    if (heard === 'come' && !wasOut && !hasGuests() && span > 0) await goOut($, planCome(span))
+  }
+  return words
+}
+
+const romp = async ($: EngineInterface) => {
+  if (!isAway && !isOut && !hasGuests() && span > 0) await goOut($, planWalk(span))
+}
+
+const aboutCat = async ($: EngineInterface): Promise<string> => {
+  const cat = myCat()
+  const treats = Number((await $.store.get(keyOf('treats'))) ?? 0)
+  const pets = Number((await $.store.get(keyOf('pets'))) ?? 0)
+  return [
+    `About the little cat drawn beside this person's prompt, from a mod they installed: ${cat.name}, ${cat.sex},`,
+    `${cat.coat}, temperament ${cat.temper}${cat.isSmall ? ', still a kitten' : ''}. So far ${treats} treats and ${pets} pets.`,
+    `The person can call ${cat.name} in a short message such as "come here ${cat.name}", or type /luna family,`,
+    '/luna friends, /luna rescue or /luna help. You cannot see or move the cat.',
+    'Use this only if they are asking about their cat; otherwise do not mention it.',
+  ].join(' ')
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     if (!e.isInteractive) return next(e)
@@ -445,8 +497,29 @@ export const register: Register = on => {
     }
   })
 
+  // Claude Code puts a message that did not reach Claude back in the box. This one was heard.
+  on('prompt.change', async ($, e, next) => {
+    const result = await next(e)
+    if (called !== '' && e.origin.kind === 'engine' && e.text.trim() === called.trim()) {
+      called = ''
+      await $.prompt.fill({ text: '', mode: 'replace' })
+    }
+
+    return result
+  })
+
   on('prompt.submit', async ($, e, next) => {
     if (e.origin?.kind !== 'composer' && e.origin?.kind !== 'bridge') return next(e)
+    const isPlain = e.command === undefined && e.isMeta !== true && (e.attachments ?? []).length === 0
+    const heard = isPlain && isDrawn ? hear(e.text, myCat().name, didClaudeAsk()) : null
+    if (heard !== null) {
+      await typed($)
+      called = e.text
+      const words = await answerCall($, heard)
+
+      // Claude Code shows this after "Prompt dropped by a hook:", so let it be her answer.
+      return { drop: words.startsWith(myCat().name) ? words : `${myCat().name}: ${words}` }
+    }
     const now = await $.clock.now()
     await rest($, null)
     await typed($)
@@ -459,7 +532,9 @@ export const register: Register = on => {
     } else if (mood === 'asleep') await feel($, 'stretching')
     else lastActive = now
 
-    return next(e)
+    if (!isPlain || !mentionsCat(e.text, myCat().name)) return next(e)
+
+    return next({ ...e, context: [...(e.context ?? []), await aboutCat($)] })
   })
 
   on('turn.complete', async ($, e, next) => {
@@ -560,9 +635,10 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
-    if ((await read($, isHidden)) || e.props.maxColumns < WIDTH) return next(e)
-
     if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
+    if (e.props.maxColumns < WIDTH) return next(e)
+    isDrawn = true
+    if (await read($, isHidden)) return next(e)
 
     isWorking = e.props.isWorking
     const { Box, Client, Text } = $.ui.resolve(e)

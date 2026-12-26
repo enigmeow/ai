@@ -124,6 +124,9 @@ export const planWalk = (span: number): Spot[] => [
   ...across(span, 0, 0),
 ]
 
+// From the far end, back to her person.
+export const planCome = (span: number): Spot[] => across(span, 0, 0)
+
 // Out along the prompt, up over the conversation, a look around, and home.
 export const planClimb = (span: number, height: number): Spot[] => {
   const base = Math.floor(span * (0.2 + Math.random() * 0.4))
