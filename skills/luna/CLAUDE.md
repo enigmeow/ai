@@ -1,6 +1,6 @@
 # Working on Luna
 
-A Claude Code mod. `README.md` says what she does; `genetics.md` explains the coat rules, so update it when they change; the design is in `docs/superpowers/specs/2026-12-26-luna-cat-society-design.md` and `2026-12-26-luna-kittens-design.md` beside it. Load the `plugin-authoring` skill before editing: it says where the API types are for the running build.
+A Claude Code mod. `README.md` says what she does; `genetics.md` explains the coat rules, so update it when they change; the designs are in `docs/superpowers/specs/2026-12-26-luna-*-design.md`: `cat-society`, `kittens` (with the rescue), `talking` and `pixels`. Load the `plugin-authoring` skill before editing: it says where the API types are for the running build.
 
 ## Where things are
 
@@ -14,14 +14,15 @@ A Claude Code mod. `README.md` says what she does; `genetics.md` explains the co
 | `hooks/coat.ts` | Pure: terminal colors for a coat |
 | `hooks/cattery.ts` | Pure: every cat there is, who gets which home, litters, names |
 | `hooks/talk.ts` | Pure: which messages are for the cat, and her answers |
-| `hooks/cat.ts` | Art, colors, lines, walking routes |
+| `hooks/pixels.ts` | Pure: pixel art. Each letter of a sprite is a part of the cat; the palette gives it a color |
+| `hooks/cat.ts` | Text art, its colors, lines, walking routes |
 | `hooks/luna-view.tsx` | Draws one cat and hears the mouse |
 
 ## Check a change
 
 ```bash
 claude plugin validate skills/luna
-claude plugin test skills/luna     # about 11 s
+claude plugin test skills/luna     # about 8 s
 ```
 
 Edit a copy elsewhere and copy it back once it passes: where this folder is linked into `~/.claude/skills`, sessions load straight from it.
@@ -36,6 +37,10 @@ Edit a copy elsewhere and copy it back once it passes: where this folder is link
 - **The cattery is one shared record.** Change it only through `changeCattery`, which tries again when another session wrote first.
 - **A message kept from Claude goes back in the prompt box**, with a line "Prompt dropped by a hook: <reason>". A `prompt.change` hook empties the box. Answering without `next` instead of `drop` gives a worse line.
 - **`hear` must never take work.** It accepts a message only when every word is known cat talk; add words with care.
+- **Whole pixel cats are five rows tall.** With a three-row bubble that is all of the eight rows there are, so a line that wraps covers the ears.
+- **Pixels are chosen by `COLORTERM`**, which tests leave unset, so tests draw text unless the store says `art: 'pixel'`.
+- **A test may take five seconds**, and simulated hours are slow while something is mounted.
+- **The session open longest keeps the cat** (`joined`). Session ids are random and only settle ties.
 - **`home: null` means two things.** With `from`, the cat is at the rescue; without it, a kitten waiting for a project.
 - **Founders have `born: 0`.** They count as grown whatever the clock says; the test clock starts near zero.
 - **`Math.random` cannot be replaced in tests.** Play and births use `dice`, seeded from the session id and start time, so a test can choose a session with the outcome it needs.
@@ -47,3 +52,5 @@ Edit a copy elsewhere and copy it back once it passes: where this folder is link
 The tests do not cover real sessions. Open two in fullscreen, leave one at a permission prompt, then type in the other. Its cat should arrive in about 30 seconds and leave when the prompt is answered. Sit and leave have been seen live; tap, yowl and play only in tests.
 
 For a delivery, open sessions in a project with a male, in `ai`, then in a third project: the mother should bring a kitten within a few seconds. Seen live on 2026-12-26. Litters after a nap, and kittens at their mother's side, have been seen only in tests.
+
+Pixels, seen live on 2026-12-26: faces at home, a walk, a climb, a visitor sitting with its bubble, purring and eating. Seen only on a drawn sheet or in tests: pixel kittens, naps, taps, yowls and hisses. Which of two sessions keeps the cat has been checked only in tests.

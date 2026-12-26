@@ -102,9 +102,16 @@ async function readAll($: EngineInterface, now: number) {
   others = found
 }
 
+// Of two sessions that want the same cat, the one open longer has it. Ids are random, so
+// they only settle a tie. A record without a time is from an older version, so it was first.
+const wasFirst = (one: Presence, other: Presence): boolean => {
+  const [a, b] = [one.joined ?? 0, other.joined ?? 0]
+  return a === b ? one.id < other.id : a < b
+}
+
 const freeLitter = (now: number): number => {
   const taken = alive(others, now)
-    .filter(one => one.project === me?.project && (me === undefined || one.id < me.id || one.litter !== me.litter))
+    .filter(one => one.project === me?.project && (me === undefined || wasFirst(one, me) || one.litter !== me.litter))
     .map(one => one.litter)
   let litter = 0
   while (taken.includes(litter)) litter += 1
@@ -154,8 +161,11 @@ export async function join($: EngineInterface) {
   const id = await $.session.id()
   dice = rngFrom(diceSeed(id, now))
   const project = projectName(await $.session.root())
+  // A reload starts over, but the session was here all along.
+  const before = (await $.store.get(PREFIX + id)) as Presence | undefined
+  const joined = before !== undefined && alive([before], now).length > 0 ? (before.joined ?? now) : now
   me = {
-    id, project, litter: 0, cat: SOMECAT, need: null, needSince: now, needId: '',
+    id, project, joined, litter: 0, cat: SOMECAT, need: null, needSince: now, needId: '',
     typedAt: now, beat: now, isFree: true, room: 0, shooed: [], guest: null,
   }
   mode = ((await $.store.get('visits')) as Mode | undefined) ?? 'on'
@@ -231,7 +241,11 @@ async function pacing($: EngineInterface) {
   for (const walker of walkers) {
     const { guest } = walker
     const goal = walker.isLeaving ? floor : walker.goal
-    if (guest.right === goal) continue
+    if (guest.right === goal) {
+      delete guest.heading
+      continue
+    }
+    guest.heading = guest.right > goal ? 'right' : 'left'
     const stride = guest.carrying !== undefined ? 1 : walker.isLeaving ? STEP_OUT : STEP_IN
     guest.right =
       guest.right > goal ? Math.max(goal, guest.right - stride) : Math.min(goal, guest.right + stride)

@@ -39,6 +39,7 @@ const world = async ($: any, on: any, root = '/x/ai', stored: Record<string, unk
   on('session.root', () => ({ value: root }) as never)
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }) as never)
   on('session.end', (_: any, e: any) => ({ sessionId: e.sessionId }) as never)
+  on('env.get', () => ({ value: undefined }) as never)
   on('command.register', (_: any, e: any) => ({ value: { command: e.name } }) as never)
   on('prompt.submit', (_: any, e: any) => ({ text: e.text }) as never)
   on('turn.complete', (_: any, e: any) => ({ text: e.answer }) as never)
@@ -418,4 +419,66 @@ test('adoption: the cat walks in, moves in, and the other can come back', async 
   expect(mine().cat.name).toBe(web.name)
   expect(db.get('cattery').cats.length).toBe(4)
   await ui.unmount()
+})
+
+test('pixels: at home, out, with visitors and kittens, all within the room there is', async ($, on) => {
+  const [luna, him] = couple() as [Resident, Resident]
+  const kitten = { ...luna, id: 'k', name: 'Fig', dam: LUNA, sire: him.id, generation: 1, born: START - 1000, home: null }
+  const { clock, other, pals, pass, run } = await world($, on, '/x/ai', { cattery: { cats: [luna, him, kitten] }, art: 'pixel' })
+  const ui = await $.ui.mount(CELL as never)
+  const text = async (where: string) => (await ui.findAll({ type: 'Text', in: where })).map((one: any) => one.text).join('')
+  await pass(20)
+  expect(await text('luna')).toMatch(/[▀▄█]/)
+  expect(await text('luna')).not.toContain('o.o')
+  await run('walk')
+  await pass(2)
+  const walking = await ui.find({ key: 'luna' }) as any
+  expect(walking.props.height).toBe(5)
+  await pass(20)
+  pals.push(other('quarterly-reporting', { cat: cardOf(him), need: 'permission', needSince: clock.now() - 60_000 }))
+  await pass(6)
+  expect(await text('guest-quarterly-reporting')).toMatch(/[▀▄█]/)
+  const boxes = (await ui.findAll({ type: 'Box' })).map((one: any) => one.props).filter((props: any) => props.position === 'absolute')
+  expect(boxes.length > 1).toBe(true)
+  for (const props of boxes) {
+    // A frame is two rows and what it holds.
+    const rows = props.height ?? (props.borderStyle ? 4 : 3)
+    expect((props.bottom ?? 0) + rows <= 8 && (props.right ?? 0) + props.width <= 40).toBe(true)
+  }
+  expect((await run('art text')).text).toContain('text')
+  await pass(2)
+  expect(await text('guest-quarterly-reporting')).toMatch(/\/\\_/)
+  await ui.unmount()
+})
+
+test('the session that was here first keeps its cat, whatever the ids', async ($, on) => {
+  const { clock, other, pals, pass, mine } = await world($, on)
+  await pass(4)
+  // Ids are random: this newcomer's sorts before "me".
+  pals.push(other('a-new', { project: 'ai', joined: clock.now() }))
+  await pass(6)
+  expect(mine().litter).toBe(0)
+  expect(mine().cat.name).toBe('Luna')
+  // At the very same moment, the id decides, so that both agree.
+  pals[0]!.one.joined = mine().joined!
+  await pass(4)
+  expect(mine().litter).toBe(1)
+})
+
+test('a newcomer takes the next cat at once, and a reload does not lose its place', async ($, on) => {
+  const resident = {
+    id: 'z-first', project: 'ai', litter: 0, cat: cardOf(newFounder([], 'ai#0')), need: null, needSince: 0, needId: '',
+    joined: START - 60_000, typedAt: 0, beat: START, isFree: true, room: 3, shooed: [], guest: null,
+  }
+  const { clock, db, pass, mine } = await world($, on, '/x/ai', { 'session:z-first': resident })
+  expect(mine().litter).toBe(1)
+  expect(mine().cat.name === 'Luna').toBe(false)
+  const joined = mine().joined
+  await pass(10)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(mine().joined).toBe(joined)
+  // Back after a crash long ago, it is a newcomer like any other.
+  db.set('session:me', { ...mine(), beat: clock.now() - 60 * 60_000 })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(mine().joined).toBe(clock.now())
 })

@@ -31,7 +31,10 @@ export const furOf = (look: Phenotype): Fur => {
   const eyes: Fur['eyes'] =
     look.eyes === 'odd' ? [EYES.blue, EYES.gold] : [EYES[look.eyes], EYES[look.eyes]]
   if (look.isWhite || look.isAlbino) {
-    return { ears: [WHITE, WHITE], face: [WHITE, WHITE], body: [WHITE, WHITE], stripe: null, eyes }
+    return {
+      ears: [WHITE, WHITE], face: [WHITE, WHITE], body: [WHITE, WHITE], stripe: null, eyes,
+      pelt: { base: [WHITE, WHITE], white: 0, marks: null, isLong: look.isLonghair },
+    }
   }
   const tone = (color: Color) => (look.isSilver ? mix(COLORS[color], WHITE, 0.4) : COLORS[color])
   const left = tone(look.color)
@@ -45,5 +48,11 @@ export const furOf = (look: Phenotype): Fur => {
     body: look.spotting >= 3 ? [WHITE, WHITE] : plain,
     stripe: showsTabby(look) && look.pattern !== 'ticked' ? mix(left, DARK, 0.4) : null,
     eyes,
+    pelt: {
+      base: plain,
+      white: look.spotting >= 7 ? 3 : look.spotting >= 3 ? 2 : look.spotting >= 1 ? 1 : 0,
+      marks: showsTabby(look) && look.pattern !== 'ticked' ? look.pattern : null,
+      isLong: look.isLonghair,
+    },
   }
 }

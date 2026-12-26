@@ -96,6 +96,8 @@ Everything below is the builder's proposal.
 
 ## Changed while building
 
+- Coats now come from genes, not from the folder's name, and a second session in a project gets an unrelated cat: see `2026-12-26-luna-kittens-design.md`.
+- When two sessions want the same cat, the one open longer keeps it. At first the lower session id won, so a newcomer could take the cat. A reload keeps its place; a session resumed after it was closed counts as new.
 - Cats float only in a patch about 40 columns by 8 rows, set by Claude Code. Three visitors fit; long lines wrap.
 - A sleeping cat may still visit, or idle sessions would never send one. Play needs the host quiet for 1 to 20 minutes.
 - With only one other session, the same cat may visit twice running.

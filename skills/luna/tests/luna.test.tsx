@@ -13,6 +13,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     mock.store(on)
     on('audio.play', () => ({ value: undefined }))
     let isError = false
+    on('env.get', () => ({ value: undefined }) as never)
     on('command.register', (_, e) => ({ value: { command: e.name } }))
     on('session.start', (_, e) => ({ cwd: e.cwd }))
     on('session.id', () => ({ value: 'me' }))
@@ -54,6 +55,7 @@ test('Luna roams when it is quiet, unless told not to, and eats treats', async (
   const clock = mock.clock(on)
   mock.store(on)
   on('audio.play', () => ({ value: undefined }))
+  on('env.get', () => ({ value: undefined }) as never)
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
     on('session.id', () => ({ value: 'me' }))
@@ -91,7 +93,7 @@ test('Luna roams when it is quiet, unless told not to, and eats treats', async (
 })
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`Luna climbs, minds the mouse and speaks up on ${surface}`, async ($, on) => {
+  test(`Luna climbs and minds the mouse on ${surface}`, async ($, on) => {
     const clock = mock.clock(on)
     mock.store(on)
     const sounds: string[] = []
@@ -104,6 +106,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       asks += 1
       return { value: { isAnswered: true, text: 'I like that bug.', usage: {} } } as never
     })
+    on('env.get', () => ({ value: undefined }) as never)
     on('command.register', (_, e) => ({ value: { command: e.name } }))
     on('session.start', (_, e) => ({ cwd: e.cwd }))
     on('session.id', () => ({ value: 'me' }))
@@ -160,6 +163,39 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(didClimb).toBe(true)
     await clock.advance(60_000)
     expect(await cat(/"\s{3,}"/)).toBe(false)
+    await ui.unmount()
+  })
+
+  test(`Luna speaks up, but not too often, on ${surface}`, async ($, on) => {
+    const clock = mock.clock(on)
+    mock.store(on)
+    const sounds: string[] = []
+    let asks = 0
+    on('audio.play', (_, e) => {
+      sounds.push(JSON.stringify(e))
+      return { value: undefined }
+    })
+    on('model.complete', () => {
+      asks += 1
+      return { value: { isAnswered: true, text: 'I like that bug.', usage: {} } } as never
+    })
+    on('env.get', () => ({ value: undefined }) as never)
+    on('command.register', (_, e) => ({ value: { command: e.name } }))
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('session.id', () => ({ value: 'me' }))
+    on('session.root', () => ({ value: '/x/ai' }))
+    on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+    on('turn.complete', (_, e) => ({ text: e.answer }))
+    await $.session.start({ cwd: '/', surface, isInteractive: true })
+    const ui = await $.ui.mount({ ...CELL, surface })
+    const cat = async (text: RegExp) =>
+      (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
+    const says = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
+    const run = (args: string) => $.command.run({ command: 'luna', args } as never)
+    const turn = (durationMs: number, more = {}) =>
+      $.turn.complete({
+        answer: 'Fixed.', durationMs, isAborted: false, turnId: 't', reason: 'answer', ...more,
+      } as never)
 
     // A remark, at most one in ten minutes, and none for a subagent.
     await $.prompt.submit({ text: 'fix it', origin: { kind: 'composer' } } as never)
@@ -181,17 +217,50 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await turn(180_000)
     await clock.advance(10)
     expect(sounds.filter(one => one.includes('meow')).length).toBe(1)
+    await ui.unmount()
+  })
 
-    // An hour without a break.
+  test(`Luna suggests a break after an hour, on ${surface}`, async ($, on) => {
+    const clock = mock.clock(on)
+    mock.store(on)
+    const sounds: string[] = []
+    let asks = 0
+    on('audio.play', (_, e) => {
+      sounds.push(JSON.stringify(e))
+      return { value: undefined }
+    })
+    on('model.complete', () => {
+      asks += 1
+      return { value: { isAnswered: true, text: 'I like that bug.', usage: {} } } as never
+    })
+    on('env.get', () => ({ value: undefined }) as never)
+    on('command.register', (_, e) => ({ value: { command: e.name } }))
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('session.id', () => ({ value: 'me' }))
+    on('session.root', () => ({ value: '/x/ai' }))
+    on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+    on('turn.complete', (_, e) => ({ text: e.answer }))
+    await $.session.start({ cwd: '/', surface, isInteractive: true })
+
+
+    const run = (args: string) => $.command.run({ command: 'luna', args } as never)
+
     await run('talk off')
-    for (let i = 0; i < 13; i += 1) {
+    // Drawn only for a look: an hour of drawing is slow.
+    const nudges = async () => {
+      const ui = await $.ui.mount({ ...CELL, surface })
+      const found = await ui.find({ type: 'Text', text: /An hour already|Paws off|Water break/ })
+      await ui.unmount()
+      return found !== undefined
+    }
+    let didNudge = false
+    for (let i = 0; i < 13 && !didNudge; i += 1) {
       await clock.advance(5 * 60_000)
       await $.prompt.submit({ text: 'more', origin: { kind: 'composer' } } as never)
-      if (await says(/An hour already|Paws off|Water break/)) break
+      didNudge = await nudges()
     }
-    expect(await says(/An hour already|Paws off|Water break/)).toBe(true)
-    expect(asks).toBe(1)
-    await ui.unmount()
+    expect(didNudge).toBe(true)
+    expect(asks).toBe(0)
   })
 }
 
@@ -221,6 +290,7 @@ test('called by name she answers, and Claude hears only what is for Claude', asy
   mock.store(on)
   const entered: { text: string; context?: readonly string[] }[] = []
   on('audio.play', () => ({ value: undefined }))
+  on('env.get', () => ({ value: undefined }) as never)
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'me' }))

@@ -20,6 +20,13 @@ export type Fur = {
   body: [string, string]
   stripe: string | null
   eyes: [string, string]
+  // What only pixels can show: fur under the white, how much white there is, and markings.
+  pelt?: {
+    base: [string, string]
+    white: number
+    marks: 'mackerel' | 'classic' | null
+    isLong: boolean
+  }
 }
 export type Temper = 'bold' | 'shy' | 'thief' | 'grump' | 'sleepy'
 export type Cat = { id: string; name: string; sex: 'female' | 'male'; temper: Temper; coat: string; fur: Fur; isSmall: boolean }
@@ -55,6 +62,8 @@ export type Presence = {
   need: Need
   needSince: number
   needId: string
+  // When the session began; older versions of the mod leave it out.
+  joined?: number
   typedAt: number
   beat: number
   isFree: boolean
@@ -70,6 +79,8 @@ export type Guest = {
   right: number
   pose: 'left' | 'right' | 'sit' | 'tap' | 'yowl' | 'nap' | 'hiss'
   line: string
+  // Which way it is walking, while it is.
+  heading?: 'left' | 'right'
   // The kitten that a mother is bringing.
   carrying?: Cat
 }

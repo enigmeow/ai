@@ -1,9 +1,9 @@
 import type { ClientModule } from 'claude-code'
 
-import type { Fur } from '../types'
-import { paint, watch } from './cat'
+import type { Picture } from './pixels'
 
-type Props = { who: string; fur: Fur; rows: string[]; width: number; canWatch: boolean }
+// `gazes` is her looking left, at you and right, when she may watch the pointer.
+type Props = { who: string; picture: Picture; gazes: Picture[] | null; width: number }
 type State = { x: number | null }
 
 // A cat as drawn, plus the pointer: she watches it, and a click tells the mod.
@@ -18,14 +18,16 @@ const LunaView: ClientModule<Props, State> = (props, surface) => {
     })
   }
   const x = surface.state?.x ?? null
-  const rows = props.canWatch && x !== null ? watch(x) : props.rows
+  const gaze = x === null ? undefined : props.gazes?.[x < 3 ? 0 : x > 5 ? 2 : 1]
 
   return (
     <Box flexDirection="column" width={props.width}>
-      {rows.map((row, place) => (
+      {(gaze ?? props.picture).map(row => (
         <Text wrap="truncate-end">
-          {paint(row.padEnd(props.width), props.fur, place).map(run => (
-            <Text color={run.color}>{run.text}</Text>
+          {row.map(run => (
+            <Text {...(run.color ? { color: run.color } : {})} {...(run.bg ? { backgroundColor: run.bg } : {})}>
+              {run.text}
+            </Text>
           ))}
         </Text>
       ))}

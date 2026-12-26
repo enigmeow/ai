@@ -1,4 +1,5 @@
 import type { Fur, Guest, Mood, Spot } from '../types'
+import type { Picture, Run } from './pixels'
 
 export const WIDTH = 11
 
@@ -141,7 +142,6 @@ export const planClimb = (span: number, height: number): Spot[] => {
   return spots
 }
 
-export type Run = { text: string; color: string }
 
 const PINK = '#E8709A'
 const YARN = '#4A90D9'
@@ -165,12 +165,15 @@ export const paint = (row: string, fur: Fur, place: number): Run[] => {
     }
     if (color === undefined && char === '_' && column % 2 === 1 && fur.stripe !== null) color = fur.stripe
     color ??= part[column > 3 ? 1 : 0]
-    if (char === ' ' && last) color = last.color
+    if (char === ' ' && last?.color) color = last.color
     if (last?.color === color) last.text += char
     else runs.push({ text: char, color })
   })
   return runs
 }
+
+export const textPicture = (rows: readonly string[], fur: Fur, width: number): Picture =>
+  rows.map((row, place) => paint(row.padEnd(width), fur, place))
 
 export const KITTEN_WIDTH = 7
 const PAWS = '(" ")'

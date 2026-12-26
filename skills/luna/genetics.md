@@ -134,7 +134,21 @@ A name does not tell everything. "Seal point" does not say whether the cat is a 
 
 ## Drawing it
 
-There are three short rows of text to work with: ears, face and body, each with a left and a right side ([`hooks/coat.ts`](hooks/coat.ts)).
+In a terminal with full color the cats are drawn in pixels ([`hooks/pixels.ts`](hooks/pixels.ts)):
+
+| Feature | How it shows |
+|---|---|
+| Tortoiseshell | The face is dark on one side and red or cream on the other; the body has patches |
+| Mackerel tabby | Stripes on the forehead and flanks |
+| Classic tabby | The same forehead, with fewer, larger marks on the body |
+| Ticked tabby | No marks |
+| Points | Dark ears, nose, paws and tail |
+| White, grade 1 or 2 | White muzzle, bib and paws |
+| White, grade 3 to 6 | White belly as well |
+| White, grade 7 and up | White all over, except for the top of the head and the tail |
+| Long hair | A fluffier tail |
+
+Elsewhere there are three short rows of text to work with: ears, face and body, each with a left and a right side ([`hooks/coat.ts`](hooks/coat.ts)).
 
 | Feature | How it shows |
 |---|---|
@@ -148,7 +162,7 @@ There are three short rows of text to work with: ears, face and body, each with 
 | White or albino | White all over |
 | Eyes | Gold, blue, aqua, or one blue and one gold |
 
-Long hair, mackerel versus classic, and the lightest white markings cannot be seen in the drawing. The name tells you.
+Long hair, mackerel versus classic, and the lightest white markings cannot be seen in the text drawing. The name tells you.
 
 ## How a kitten is made
 
@@ -299,7 +313,8 @@ To read more, start with [Cat coat genetics](https://en.wikipedia.org/wiki/Cat_c
 | File | What it holds |
 |---|---|
 | [`hooks/genes.ts`](hooks/genes.ts) | Alleles, phenotype, names, founders, breeding, kinship, random numbers |
-| [`hooks/coat.ts`](hooks/coat.ts) | Colors for the terminal |
+| [`hooks/coat.ts`](hooks/coat.ts) | Which colors a coat is drawn in |
+| [`hooks/pixels.ts`](hooks/pixels.ts) | Pixel art: where those colors go on the cat |
 | [`hooks/cattery.ts`](hooks/cattery.ts) | Who lives where, litters, family tree |
 | [`tests/genes.test.ts`](tests/genes.test.ts) | The rules on this page, as tests |
 

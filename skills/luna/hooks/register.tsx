@@ -1,15 +1,18 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { Cat, Fur, Look, Mood, Spot } from '../types'
+import type { Cat, Look, Mood, Spot } from '../types'
 import {
-  ART, CLIMB, KITTEN_WIDTH, LINES, STROLL, STROLL_WIDTH, TROUBLE, WIDTH, catRows, guestRows, isGoodNews, kittenRows, paint, planClimb, planCome, planWalk,
+  ART, CLIMB, KITTEN_WIDTH, LINES, STROLL, STROLL_WIDTH, TROUBLE, WIDTH, catRows, guestRows, isGoodNews, kittenRows, planClimb, planCome, planWalk,
+  textPicture, watch,
 } from './cat'
 import {
   answered, ask, bringHome, currentMode, describe, didClaudeAsk, family, hasGuests, kittenNames, join, keyOf, leave, meet, myCat, nameCat, rescue, rest, roomFor,
   setMode, share, shoo, typed,
 } from './society'
 import { cardOf, newFounder } from './cattery'
+import { BODY_ROWS, gazes, homePicture, kittenPicture, outPicture } from './pixels'
+import type { Picture } from './pixels'
 import { hear, mentionsCat, respond } from './talk'
 import type { Heard } from './talk'
 import { endsWithQuestion } from './visits'
@@ -45,8 +48,7 @@ const HELP = [
   '/luna name Old New       rename a cat',
   '/luna rescue             every cat who is in no open session',
   '/luna adopt Name         bring one home to this project',
-  '/luna roam|sound|talk on|off',
-  '/luna visits on|news|off',
+  '/luna roam|sound|talk on|off, visits on|news|off, art pixel|text',
   '',
   'Or just say it: "come here Luna", "Luna, come play!", "good kitty"',
   'More: /luna help habits, visitors, kittens, rescue or talk',
@@ -137,6 +139,9 @@ let path: Spot[] = []
 let isOut = false
 let span = 0
 let height = 0
+let floatRows = 0
+// Pixels need a terminal with full color; elsewhere she is made of text.
+let art: 'pixel' | 'text' = 'text'
 let walking: Timer | undefined
 let isWorking = false
 // Until she has been drawn, nobody can be talking to her.
@@ -252,7 +257,7 @@ const tick = async ($: EngineInterface) => {
   }
   const isQuiet = !isWorking && now - lastActive >= ROAM_AFTER_QUIET
   if (canRoam && isQuiet && !hasGuests() && mood === 'idle' && !isOut && span > 0 && now >= nextRoam) {
-    await goOut($, height >= 4 && Math.random() < 0.5 ? planClimb(span, height) : planWalk(span))
+    await goOut($, height >= 3 && Math.random() < 0.5 ? planClimb(span, height) : planWalk(span))
   }
   if (mood === 'idle' && !isOut && now >= nextChatter) {
     const kitten = pick(kittenNames())
@@ -267,7 +272,7 @@ const tick = async ($: EngineInterface) => {
   await show($)
 }
 
-const roomHere = (): number => (isAway ? 0 : roomFor(span + STROLL_WIDTH, height + 3))
+const roomHere = (): number => (isAway ? 0 : roomFor(span + STROLL_WIDTH, floatRows))
 
 // Other sessions' cats, and what this one makes of them.
 const mingle = async ($: EngineInterface) => {
@@ -322,7 +327,7 @@ const answerCall = async ($: EngineInterface, heard: Heard): Promise<string> => 
   if (isOut) await goHome($)
   if (!will || heard === 'scold') await feel($, 'puffed', words)
   else if (heard === 'feed') return feed($)
-  else if (heard === 'explore' && span > 0) await goOut($, height >= 4 ? planClimb(span, height) : planWalk(span))
+  else if (heard === 'explore' && span > 0) await goOut($, height >= 3 ? planClimb(span, height) : planWalk(span))
   else if (heard === 'play') {
     await feel($, 'happy', words)
     $.clock.after(1_500, () => void romp($).catch(() => undefined))
@@ -369,6 +374,9 @@ export const register: Register = on => {
     hasSound = (await $.store.get('hasSound')) !== false
     canTalk = (await $.store.get('canTalk')) !== false
     canRoam = (await $.store.get('canRoam')) !== false
+    const colors = await $.env.get('COLORTERM').catch(() => undefined)
+    const hasFullColor = colors === 'truecolor' || colors === '24bit'
+    art = ((await $.store.get('art')) as typeof art | undefined) ?? (hasFullColor ? 'pixel' : 'text')
     fedAt = Number((await $.store.get(keyOf('fedAt'))) ?? now)
     isAway = (await $.store.get('isHidden')) === true
     await update($, isHidden, () => isAway)
@@ -434,6 +442,13 @@ export const register: Register = on => {
       return { text, isTextDisplayOnly: true }
     }
     if (word === 'friends') return { text: await describe($), isTextDisplayOnly: true }
+    if (word === 'art pixel' || word === 'art text') {
+      art = word === 'art pixel' ? 'pixel' : 'text'
+      await $.store.set('art', art)
+      await show($)
+
+      return { text: art === 'pixel' ? 'Pixel cats, in terminals.' : 'Cats made of text.', isTextDisplayOnly: true }
+    }
     if (word === 'visits on' || word === 'visits news' || word === 'visits off') {
       const next = word === 'visits on' ? 'on' : word === 'visits news' ? 'news' : 'off'
       await setMode($, next)
@@ -644,29 +659,34 @@ export const register: Register = on => {
     const { Box, Client, Text } = $.ui.resolve(e)
     const hearsMouse = await read($, hasMouse)
     const mine = (await read($, resident)) ?? SOMECAT
-    const draw = (who: string, fur: Fur, rows: readonly string[], width: number, canWatch: boolean) =>
+    const isPixel = art === 'pixel' && e.surface === 'terminal'
+    // A whole cat needs five rows, and a line of speech above it three.
+    const isTall = isPixel && e.props.floatRows >= BODY_ROWS + 3
+    const lines = (picture: Picture) => picture.map(row => (
+      <Text wrap="truncate-end">
+        {row.map(run => (
+          <Text {...(run.color ? { color: run.color } : {})} {...(run.bg ? { backgroundColor: run.bg } : {})}>
+            {run.text}
+          </Text>
+        ))}
+      </Text>
+    ))
+    const draw = (who: string, picture: Picture, width: number, looks: Picture[] | null = null) =>
       hearsMouse ? (
         <Client
           key={who === 'mine' ? 'luna' : `guest-${who}`}
           module="./luna-view.tsx"
           width={width}
-          height={3}
-          props={{ who, fur, rows: [...rows], width, canWatch }}
+          height={picture.length}
+          props={{ who, picture, gazes: looks, width }}
         />
       ) : (
-        <Box flexDirection="column" width={width}>
-          {rows.map((row, place) => (
-            <Text wrap="truncate-end">
-              {paint(row.padEnd(width), fur, place).map(run => (
-                <Text color={run.color}>{run.text}</Text>
-              ))}
-            </Text>
-          ))}
-        </Box>
+        <Box flexDirection="column" width={width}>{lines(picture)}</Box>
       )
 
     span = e.props.floatRows >= 3 ? Math.max(0, e.props.floatColumns - STROLL_WIDTH) : 0
-    height = Math.max(0, e.props.floatRows - 3)
+    floatRows = e.props.floatRows
+    height = Math.max(0, floatRows - (isTall ? BODY_ROWS : 3))
 
     if (await read($, isOutVisiting)) {
       return (
@@ -697,15 +717,29 @@ export const register: Register = on => {
         <Text>{line}</Text>
       </Box>
     )
-    const visitors = guests.map(guest => (
-      <Box position="absolute" anchor="above" right={guest.right} width={STROLL_WIDTH} height={3}>
-        {draw(guest.id, guest.cat.fur, guestRows(guest.pose, now.frame, guest.cat.isSmall), STROLL_WIDTH, false)}
-      </Box>
-    ))
+    const rowsOf = (cat: Cat) => (isTall && !cat.isSmall ? BODY_ROWS : 3)
+    const visitors = guests.map(guest => {
+      const pose = guest.heading ?? guest.pose
+      const beat = guest.heading === undefined ? now.frame : Math.floor(guest.right / 2)
+      const picture = isPixel
+        ? outPicture(guest.cat.fur, pose, beat, guest.cat.isSmall, isTall)
+        : textPicture(guestRows(pose, beat, guest.cat.isSmall), guest.cat.fur, STROLL_WIDTH)
+
+      return (
+        <Box position="absolute" anchor="above" right={guest.right} width={STROLL_WIDTH} height={picture.length}>
+          {draw(guest.id, picture, STROLL_WIDTH)}
+        </Box>
+      )
+    })
     const isRoomy = e.props.floatRows >= 7 && e.props.floatColumns >= 20
+    // A line that wraps is taller, and may cover the tips of the ears.
+    const above = (line: string, rows: number): number => {
+      const wrapped = Math.ceil(line.length / Math.max(1, bubbleWidth(line) - 4))
+      return Math.max(3, Math.min(rows, e.props.floatRows - 2 - wrapped))
+    }
     const theirs =
       talker !== undefined && isRoomy
-        ? bubble(talker.line, talker.right, 3)
+        ? bubble(talker.line, talker.right, above(talker.line, rowsOf(talker.cat)))
         : null
 
     const at = await read($, spot)
@@ -723,13 +757,9 @@ export const register: Register = on => {
         width={KITTEN_WIDTH}
         flexDirection="column"
       >
-        {kittenRows(index, now.frame).map((row, place) => (
-          <Text wrap="truncate-end">
-            {paint(row.padEnd(KITTEN_WIDTH), kitten.fur, place).map(run => (
-              <Text color={run.color}>{run.text}</Text>
-            ))}
-          </Text>
-        ))}
+        {lines(isPixel
+          ? kittenPicture(kitten.fur, index, now.frame)
+          : textPicture(kittenRows(index, now.frame), kitten.fur, KITTEN_WIDTH))}
       </Box>
     )
     const brood = young.map((kitten, index) => small(kitten, index, behind(index)))
@@ -746,12 +776,12 @@ export const register: Register = on => {
     }
     if (at !== null && span > 0) {
       const beat = Math.floor((at.right + 1) / 2) + at.up
-      const pose =
-        at.pose === 'sit'
-          ? ART.idle[0]
-          : at.pose === 'climb'
-            ? CLIMB[at.up % 2]
-            : STROLL[at.pose][beat % 2]
+      const rows = mine.isSmall
+        ? catRows('idle', beat % 2, true)
+        : at.pose === 'sit' ? ART.idle[0] : at.pose === 'climb' ? CLIMB[at.up % 2] : STROLL[at.pose][beat % 2]
+      const picture = isPixel
+        ? outPicture(mine.fur, at.pose, at.pose === 'sit' ? now.frame : beat, mine.isSmall, isTall)
+        : textPicture(rows ?? [], mine.fur, STROLL_WIDTH)
 
       return (
         <Box width={WIDTH} height={3}>
@@ -761,9 +791,9 @@ export const register: Register = on => {
             right={Math.min(at.right, span)}
             bottom={Math.min(at.up, height)}
             width={STROLL_WIDTH}
-            height={3}
+            height={picture.length}
           >
-            {draw('mine', mine.fur, mine.isSmall ? catRows('idle', beat % 2, true) : pose ?? [], STROLL_WIDTH, false)}
+            {draw('mine', picture, STROLL_WIDTH)}
           </Box>
           {brood}
           {visitors}
@@ -774,12 +804,18 @@ export const register: Register = on => {
 
     const isPlaying = e.props.isWorking && (now.mood === 'idle' || now.mood === 'asleep')
     const isAlarmed = guests.some(guest => guest.pose === 'yowl')
-    const rows = catRows(isAlarmed ? 'puffed' : isPlaying ? 'playing' : now.mood, now.frame, mine.isSmall)
+    const mood = isAlarmed ? 'puffed' : isPlaying ? 'playing' : now.mood
+    const picture = isPixel
+      ? homePicture(mine.fur, mood, now.frame, mine.isSmall)
+      : textPicture(catRows(mood, now.frame, mine.isSmall), mine.fur, WIDTH)
+    const looks = now.mood !== 'idle' ? null
+      : isPixel ? gazes(mine.fur, mine.isSmall)
+      : mine.isSmall ? null : [0, 4, 8].map(x => textPicture(watch(x), mine.fur, WIDTH))
     const hasRoom = e.props.floatRows >= 4 && e.props.floatColumns >= 20
 
     return (
       <Box flexDirection="column" width={WIDTH}>
-        {draw('mine', mine.fur, rows, WIDTH, now.mood === 'idle')}
+        {draw('mine', picture, WIDTH, looks)}
         {now.line !== '' && hasRoom && guests.length === 0 && bubble(now.line, 0, young.length > 0 ? 3 : 0)}
         {brood}
         {visitors}

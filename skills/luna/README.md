@@ -26,6 +26,7 @@ She plays with yarn while Claude works, pounces when a commit or test run succee
 | `/luna friends` | Who else is around, and how they get on |
 | `/luna visits on\|news\|off` | All visits, only useful ones, or none |
 | `/luna hide`, `/luna show` | Send her away, bring her back |
+| `/luna art pixel\|text` | Pixel cats, or cats made of text |
 | `/luna roam on\|off`, `sound on\|off`, `talk on\|off` | Turn wandering, sounds, or remarks on or off |
 
 ## Talking to her
@@ -46,7 +47,7 @@ You can also ask Claude about her ("What is the name of my cat?"). When a messag
 
 ## Visitors
 
-Each project gets its own cat, with a coat, name and temperament that stay the same. Cats from your other sessions on the same computer visit the session you typed in last:
+Each project gets its own cat, with a coat, name and temperament that stay the same. If you open a second session in the same project, the first keeps its cat and the second gets another. Cats from your other sessions on the same computer visit the session you typed in last:
 
 - **Needs a yes, or has a question:** arrives after 30 seconds, taps after 90, yowls after 3 minutes. She leaves once it is answered; a click shoos her.
 - **Ended its reply with a question:** arrives after 2 minutes, taps after 7, never yowls.
@@ -63,7 +64,7 @@ Sessions share small records in the mod's own store: project name, cat, kind of 
  > ^ < (" ")
 ```
 
-Every cat has a full set of coat genes: tabby, tortoiseshell, points, silver, dilution, white and long hair, as far as three rows of text can show them. They are passed on as in real cats, so a tortoiseshell is nearly always female.
+Every cat has a full set of coat genes: tabby, tortoiseshell, points, silver, dilution, white and long hair, as far as a drawing this small can show them. They are passed on as in real cats, so a tortoiseshell is nearly always female.
 
 - **A new project gets a kitten.** A female and a male from your other projects have one, and its mother carries it over, introduces it and leaves. With no such pair, or only close relatives, a stranger moves in: a male if all your cats are female, and the other way round. A project's cat is never replaced.
 - **Litters.** Good friends may also have one to three kittens the day after a nap together. Those stay with their mother until a project needs one. At most six wait at a time.
@@ -78,6 +79,12 @@ Cats are never deleted, even when you never open their project again. `/luna res
 
 `/luna adopt Tofu` brings Tofu home to this project, with the same coat, family, friends and treats. The cat who lived here goes to the rescue and can be adopted back. The adopted cat's old project gets another cat when you next open it. Luna stays in her own project, and cats in open sessions cannot be adopted.
 
+## Pixel cats
+
+In a terminal with full color the cats are pixel art, so you can see their stripes, patches, bibs, points and eyes. By the prompt you see a face; out walking or visiting, the whole cat. Everywhere else, including the desktop app, they are made of text as above. `/luna art text` turns the pixels off for good, and `/luna art pixel` turns them on.
+
+Each character cell holds two pixels, so they are chunky. Real pictures would need kitty, Ghostty or iTerm2.
+
 ## Good to know
 
 - Claude Code lets a mod float drawings only in a patch beside the prompt, about 40 columns by 8 rows, so walks and climbs stay within it.
@@ -87,7 +94,7 @@ Cats are never deleted, even when you never open their project again. `/luna res
 
 ## Working on it
 
-Art and lines are in `hooks/cat.ts`, behavior in `hooks/register.tsx`, mouse handling in `hooks/luna-view.tsx`. For visitors: `hooks/genes.ts` holds the genetics, `hooks/coat.ts` turns them into colors, `hooks/cattery.ts` decides who lives where and who is born, `hooks/visits.ts` who visits and why, `hooks/social.ts` friendships, `hooks/talk.ts` what she understands, and `hooks/society.ts` runs it.
+Pixel art is in `hooks/pixels.ts`, text art and lines in `hooks/cat.ts`, behavior in `hooks/register.tsx`, mouse handling in `hooks/luna-view.tsx`. For visitors: `hooks/genes.ts` holds the genetics, `hooks/coat.ts` turns them into colors, `hooks/cattery.ts` decides who lives where and who is born, `hooks/visits.ts` who visits and why, `hooks/social.ts` friendships, `hooks/talk.ts` what she understands, and `hooks/society.ts` runs it.
 
 ```bash
 claude plugin validate .
