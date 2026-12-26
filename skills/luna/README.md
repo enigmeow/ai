@@ -52,7 +52,7 @@ Every cat has a full set of coat genes: tabby, tortoiseshell, points, silver, di
 - **Growing up.** A kitten is drawn small for its first week.
 - **The rare one.** A male calico turns up in fewer than one birth in 2,000, and is announced.
 
-The genetics make no model calls.
+[How the genetics work](genetics.md) explains the genes, the odds, and what Luna can pass on. None of it makes a model call.
 
 ## Good to know
 

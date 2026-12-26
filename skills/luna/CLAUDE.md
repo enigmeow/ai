@@ -1,6 +1,6 @@
 # Working on Luna
 
-A Claude Code mod. `README.md` says what she does; the design is in `docs/superpowers/specs/2026-12-26-luna-cat-society-design.md` and `2026-12-26-luna-kittens-design.md` beside it. Load the `plugin-authoring` skill before editing: it says where the API types are for the running build.
+A Claude Code mod. `README.md` says what she does; `genetics.md` explains the coat rules, so update it when they change; the design is in `docs/superpowers/specs/2026-12-26-luna-cat-society-design.md` and `2026-12-26-luna-kittens-design.md` beside it. Load the `plugin-authoring` skill before editing: it says where the API types are for the running build.
 
 ## Where things are
 
