@@ -47,6 +47,8 @@ You can also ask Claude about her ("What is the name of my cat?"). When a messag
 
 ## Visitors
 
+A new session starts with nobody home. After a few seconds the project's cat walks in, or, in a new project, a mother brings a kitten. With no room to walk, it is simply there.
+
 Each project gets its own cat, with a coat, name and temperament that stay the same. If you open a second session in the same project, the first keeps its cat and the second gets another. Cats from your other sessions on the same computer visit the session you typed in last:
 
 - **Needs a yes, or has a question:** arrives after 30 seconds, taps after 90, yowls after 3 minutes. She leaves once it is answered; a click shoos her.

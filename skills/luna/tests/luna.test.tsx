@@ -1,5 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+// By then she has walked in, and her hello is over.
+const ARRIVES = 20_000
+
 const CELL = {
   plugin: 'luna',
   component: 'BesidePrompt',
@@ -21,6 +24,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     on('tool.call', () => (isError ? { result: 'no', isError: true } : { result: {} }) as never)
     await $.session.start({ cwd: '/', surface, isInteractive: true })
     const ui = await $.ui.mount({ ...CELL, surface })
+    await clock.advance(ARRIVES)
     const sees = async (text: RegExp) => (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
 
     expect(await sees(/o\.o/)).toBe(true)
@@ -63,6 +67,7 @@ test('Luna roams when it is quiet, unless told not to, and eats treats', async (
   on('prompt.submit', (_, e) => ({ text: e.text }) as never)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...CELL, surface: 'terminal' })
+  await clock.advance(ARRIVES)
   const sees = async (text: RegExp) => (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
   const run = (command: string, args = '') => $.command.run({ command, args } as never)
   // Purrs keep her awake; then watch one quiet stretch.
@@ -115,6 +120,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     on('turn.complete', (_, e) => ({ text: e.answer }))
     await $.session.start({ cwd: '/', surface, isInteractive: true })
     const ui = await $.ui.mount({ ...CELL, surface })
+    await clock.advance(ARRIVES)
     const cat = async (text: RegExp) =>
       (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
     const says = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
@@ -188,6 +194,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     on('turn.complete', (_, e) => ({ text: e.answer }))
     await $.session.start({ cwd: '/', surface, isInteractive: true })
     const ui = await $.ui.mount({ ...CELL, surface })
+    await clock.advance(ARRIVES)
     const cat = async (text: RegExp) =>
       (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
     const says = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
@@ -317,6 +324,7 @@ test('called by name she answers, and Claude hears only what is for Claude', asy
   expect(entered.length).toBe(1)
 
   const ui = await $.ui.mount({ ...CELL, surface: 'terminal' })
+  await clock.advance(ARRIVES)
   const sees = async (text: RegExp) => (await ui.find({ type: 'Text', text, in: 'luna' })) !== undefined
   expect((await say('Hey luna, come play luna!  come here luna!')).drop).toMatch(/^Luna: ./)
   expect(entered.length).toBe(1)

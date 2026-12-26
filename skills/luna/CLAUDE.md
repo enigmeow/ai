@@ -41,6 +41,7 @@ Edit a copy elsewhere and copy it back once it passes: where this folder is link
 - **Pixels are chosen by `COLORTERM`**, which tests leave unset, so tests draw text unless the store says `art: 'pixel'`.
 - **A test may take five seconds**, and simulated hours are slow while something is mounted.
 - **The session open longest keeps the cat** (`joined`). Session ids are random and only settle ties.
+- **Every session starts empty** (`isArriving`), so a test must let some seconds pass before it looks for her. Only a reload, known by a session record that is still fresh, skips the walk in.
 - **`home: null` means two things.** With `from`, the cat is at the rescue; without it, a kitten waiting for a project.
 - **Founders have `born: 0`.** They count as grown whatever the clock says; the test clock starts near zero.
 - **`Math.random` cannot be replaced in tests.** Play and births use `dice`, seeded from the session id and start time, so a test can choose a session with the outcome it needs.

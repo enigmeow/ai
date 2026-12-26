@@ -26,6 +26,8 @@ const PACE = 200
 const NOTE_SEEN_EVERY = 10 * 60_000
 const DELIVERY = 'delivery'
 const DELIVERY_WAITS = 20_000
+// With no room to walk in, her own cat is soon just there.
+const HOMECOMING_WAITS = 6_000
 const GOODBYE_LASTS = 16_000
 const STEP_IN = 4
 const STEP_OUT = 6
@@ -36,7 +38,7 @@ const PLAY_WINDOW = 20 * 60_000
 const resident = atom({ plugin: 'luna', key: 'resident' } as const, null)
 const guests = atom({ plugin: 'luna', key: 'visitors' } as const, [])
 const kittens = atom({ plugin: 'luna', key: 'kittens' } as const, [])
-// True while a mother is on her way with the kitten who will live here.
+// True until the cat who lives here has walked in, or been carried in.
 const isArriving = atom({ plugin: 'luna', key: 'isArriving' } as const, false)
 const isOutVisiting = atom({ plugin: 'luna', key: 'isOutVisiting' } as const, false)
 
@@ -56,9 +58,10 @@ let playEnds = 0
 let lastPlaymate = ''
 let yowled = ''
 let litterShown = ''
-// Without a kitten, the walker is a cat who was adopted, and stays.
-type Delivery = { mother: Cat; kitten?: Cat; since: number; stage: 'due' | 'coming' | 'staying'; leaveAt: number }
+// A kitten is carried in by its mother, who leaves. Any other cat walks in by itself, and stays.
+type Delivery = { walker: Cat; kitten?: Cat; hello: string; since: number; stage: 'due' | 'coming' | 'staying'; leaveAt: number }
 let delivery: Delivery | undefined
+const MOVED_IN = 'I live here now? I live here now!'
 let dice = rngFrom(0)
 let seenAt = 0
 let atHeel: string[] = []
@@ -131,7 +134,17 @@ async function changeCattery($: EngineInterface, change: (held: Cattery) => Catt
   return ((await $.store.get('cattery')) as Cattery | undefined) ?? EMPTY
 }
 
-async function setLitter($: EngineInterface, litter: number) {
+// Nobody is home until the cat has come in.
+async function awaitCat($: EngineInterface, walker: Cat, hello: string, kitten?: Cat) {
+  walkers = walkers.filter(one => one.needId !== DELIVERY)
+  delivery = {
+    walker, hello, since: await $.clock.now(), stage: 'due', leaveAt: 0, ...(kitten === undefined ? {} : { kitten }),
+  }
+  await update($, isArriving, () => true)
+}
+
+// `isHere` is for a session that was open all along: its cat never left.
+async function setLitter($: EngineInterface, litter: number, isHere = false) {
   if (me === undefined) return
   me.litter = litter
   const home = homeOf(me.project, litter)
@@ -149,10 +162,8 @@ async function setLitter($: EngineInterface, litter: number) {
   const mine = cardOf(cat, now)
   me.cat = mine
   const mother = held.cats.find(one => one.id === cat.dam)
-  if (isNew && mother !== undefined) {
-    delivery = { mother: cardOf(mother, now), kitten: mine, since: now, stage: 'due', leaveAt: 0 }
-    await update($, isArriving, () => true)
-  }
+  if (isNew && mother !== undefined) await awaitCat($, cardOf(mother, now), 'Mew? Is this home?', mine)
+  else if (!isHere) await awaitCat($, mine, isNew ? MOVED_IN : 'I am home!')
   await update($, resident, () => mine)
 }
 
@@ -163,7 +174,8 @@ export async function join($: EngineInterface) {
   const project = projectName(await $.session.root())
   // A reload starts over, but the session was here all along.
   const before = (await $.store.get(PREFIX + id)) as Presence | undefined
-  const joined = before !== undefined && alive([before], now).length > 0 ? (before.joined ?? now) : now
+  const wasHere = before !== undefined && alive([before], now).length > 0
+  const joined = wasHere ? (before.joined ?? now) : now
   me = {
     id, project, joined, litter: 0, cat: SOMECAT, need: null, needSince: now, needId: '',
     typedAt: now, beat: now, isFree: true, room: 0, shooed: [], guest: null,
@@ -179,7 +191,7 @@ export async function join($: EngineInterface) {
   await update($, kittens, () => [])
   await update($, isOutVisiting, () => false)
   await readAll($, now)
-  await setLitter($, freeLitter(now))
+  await setLitter($, freeLitter(now), wasHere)
   await publish($)
 }
 
@@ -355,21 +367,21 @@ async function tendKittens($: EngineInterface, now: number): Promise<string | nu
 // The mother walks in with a kitten, sets it down, says goodbye and goes.
 async function deliver($: EngineInterface, now: number, room: number): Promise<string | null> {
   if (delivery === undefined) return null
-  const { mother, kitten } = delivery
-  const hello = kitten === undefined ? 'I live here now? I live here now!' : 'Mew? Is this home?'
+  const { walker: comer, kitten, hello } = delivery
   const walker = walkers.find(one => one.needId === DELIVERY)
   if (delivery.stage === 'due') {
-    if (mode !== 'off' && room > 0) {
+    // Coming home is not a visit.
+    if ((mode !== 'off' || kitten === undefined) && room > 0) {
       walkers.push({
         guest: {
-          id: DELIVERY, cat: mother, right: floor, pose: 'right', line: '',
+          id: DELIVERY, cat: comer, right: floor, pose: 'right', line: '',
           ...(kitten === undefined ? {} : { carrying: kitten }),
         },
         goal: kitten === undefined ? 0 : KITTEN_WIDTH, isLeaving: false, needId: DELIVERY,
       })
       delivery.stage = 'coming'
       startPacing($)
-    } else if (mode === 'off' || now - delivery.since >= DELIVERY_WAITS) {
+    } else if ((mode === 'off' && kitten !== undefined) || now - delivery.since >= (kitten === undefined ? HOMECOMING_WAITS : DELIVERY_WAITS)) {
       delivery = undefined
       await update($, isArriving, () => false)
       return hello
@@ -380,17 +392,19 @@ async function deliver($: EngineInterface, now: number, room: number): Promise<s
   if (delivery.stage === 'coming' && (isGone || walker.guest.right <= walker.goal)) {
     delivery.stage = 'staying'
     delivery.leaveAt = now + GOODBYE_LASTS
-    await update($, isArriving, () => false)
     if (kitten === undefined) {
       delivery = undefined
+      // Gone from the walk before she is home, or she would be seen twice.
       walkers = walkers.filter(one => one !== walker)
       await show($)
+      await update($, isArriving, () => false)
       return hello
     }
+    await update($, isArriving, () => false)
     if (walker !== undefined) {
       delete walker.guest.carrying
       walker.guest.pose = 'sit'
-      walker.guest.line = `${mother.name}: This is ${kitten.name}. Be kind to ${kitten.sex === 'male' ? 'him' : 'her'}.`
+      walker.guest.line = `${comer.name}: This is ${kitten.name}. Be kind to ${kitten.sex === 'male' ? 'him' : 'her'}.`
       await show($)
     }
   }
@@ -558,9 +572,8 @@ export async function bringHome($: EngineInterface, name: string): Promise<{ isD
   await endPlay($)
   for (const walker of walkers) walker.isLeaving = true
   if (walkers.length > 0) startPacing($)
-  await setLitter($, me.litter)
-  delivery = { mother: me.cat, since: now, stage: 'due', leaveAt: 0 }
-  await update($, isArriving, () => true)
+  await setLitter($, me.litter, true)
+  await awaitCat($, me.cat, MOVED_IN)
   await publish($)
   return { isDone: true, text: `${me.cat.name} is moving in. ${before} is at the rescue, and can be adopted back.` }
 }

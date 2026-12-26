@@ -407,7 +407,7 @@ test('adoption: the cat walks in, moves in, and the other can come back', async 
   expect((await run('status')).text).toContain(`${old.name} has had 7 treats`)
   expect((await run('rescue')).text).toContain(web.name)
 
-  // It is home for good: a restart finds the same cat, and nobody walks in.
+  // It is home for good: after a restart the same cat comes back.
   await $.session.end({ reason: 'prompt_input_exit', sessionId: 'me', resume: {} } as never)
   expect(db.get('cattery').cats.find((cat: Resident) => cat.id === old.id).seen).toBe(at.clock.now())
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -481,4 +481,48 @@ test('a newcomer takes the next cat at once, and a reload does not lose its plac
   db.set('session:me', { ...mine(), beat: clock.now() - 60 * 60_000 })
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   expect(mine().joined).toBe(clock.now())
+})
+
+test('a session starts empty, and its cat comes home', async ($, on) => {
+  const at = await world($, on, '/x/ai', { visits: 'off' })
+  const { pass, mine } = at
+  const ui = await $.ui.mount(CELL as never)
+  const has = async (key: string) => (await ui.find({ key })) !== undefined
+  const start = () => $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await has('luna')).toBe(false)
+  expect(await has('guest-delivery')).toBe(false)
+  // Coming home is not a visit, so it happens with visits off too.
+  let didWalk = false
+  for (let i = 0; i < 80; i += 1) {
+    await at.clock.advance(100)
+    const [isWalking, isHome] = [await has('guest-delivery'), await has('luna')]
+    didWalk ||= isWalking
+    expect(isWalking && isHome).toBe(false)
+  }
+  expect(didWalk).toBe(true)
+  expect(await has('luna')).toBe(true)
+  expect(await has('guest-delivery')).toBe(false)
+
+  // A reload: she never left.
+  await start()
+  expect(await has('luna')).toBe(true)
+
+  // Closed and opened again: she was away, and comes back.
+  await $.session.end({ reason: 'prompt_input_exit', sessionId: 'me', resume: {} } as never)
+  await start()
+  expect(await has('luna')).toBe(false)
+  await pass(10)
+  expect(await has('luna')).toBe(true)
+  expect(mine().cat.name).toBe('Luna')
+  await ui.unmount()
+})
+
+test('with no room to walk in, she is soon there', async ($, on) => {
+  const { pass } = await world($, on)
+  const ui = await $.ui.mount({ ...CELL, props: { ...CELL.props, floatColumns: 13, floatRows: 5 } } as never)
+  expect(await ui.find({ key: 'luna' })).toBeUndefined()
+  await pass(8)
+  expect(await ui.find({ key: 'luna' })).toBeDefined()
+  expect(await ui.find({ key: 'guest-delivery' })).toBeUndefined()
+  await ui.unmount()
 })

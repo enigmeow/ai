@@ -12,6 +12,7 @@ Real genetics and real kittens for the cats of each project. It should feel like
 - **Luna** is a female red tabby. She keeps green eyes, where the model would say gold.
 - **A new project** gets, in order: the eldest kitten waiting, one born for the occasion, or a stranger. For the occasion, the friendliest grown female and male who are neither rivals nor closer kin than cousins have one kitten. A mother rests three days between litters.
 - **Delivery.** The mother walks in carrying the kitten, sets it down, introduces it, and leaves after 16 seconds. News from other sessions waits until she has gone. With no room, or visits off, the kitten is simply there.
+- **Coming home.** Every session starts empty, at the owner's request. A cat who already lives in the project, or a stranger, walks in by itself after a few seconds, even with visits off. With no room it is there after six seconds. A reload of a running session skips this, as the cat never left.
 - **Litters.** A nap between good friends leads to one half the time: one to three kittens, 20 hours later, fewer if the parents are related. At most six wait for homes.
 - **Growing up.** Small for seven days.
 - **Homes.** A cat with a home is never replaced. A second session in a project gets a stranger, not a kitten.
