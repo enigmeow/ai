@@ -24,6 +24,12 @@ which are worked examples from the reference implementation.
 |---|---|
 | [`reference/bpm/`](reference/bpm/) | A working implementation of `docs/bpm.md`, built **from the spec alone** by an agent forbidden from reading any existing implementation. 122 tests on SQLite, 132 on real MySQL, including executable mutants and a conformance suite that checks §12's hazard claims against the engine version in use. Not production code — see its README. |
 
+## Claude Code mods
+
+| Path | What it is |
+|---|---|
+| [`skills/luna/`](skills/luna/) | **Luna**, a playful cat who sits beside your prompt. Each project gets its own cat, and a session that needs you sends its cat to fetch you. |
+
 ## How they fit together
 
 `bpm.md` is the foundation, `mcp.md` is what it unlocks, and
