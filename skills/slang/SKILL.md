@@ -1,6 +1,6 @@
 ---
 name: slang
-description: Use when the user invokes /slang, or asks Claude to talk in a slang, generation or era style from now on (Gen Alpha, Gen Z, Millennial or Gen Y, Gen X, Boomer, or any style they describe), asks which slang is on or available, or asks to turn slang off.
+description: Use when the user invokes /slang, or asks Claude to talk in a slang, generation or era style from now on (Gen Alpha, Gen Z, Millennial or Gen Y, Gen X, Boomer, Caveman, or any style they describe), asks which slang is on or available, or asks to turn slang off.
 argument-hint: "[style | off | help]"
 ---
 
@@ -43,5 +43,5 @@ Drop the slang at once, including in the confirmation.
 
 ## Styles with a reference file
 
-Gen Alpha, Gen Z, Millennial (Gen Y), Gen X, Boomer. The script knows the common
+Gen Alpha, Gen Z, Millennial (Gen Y), Gen X, Boomer, Caveman. The script knows the common
 names for each ("zoomer", "gen y", "80s", "hippie").

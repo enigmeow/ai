@@ -18,6 +18,7 @@ STYLES = {
     "millennial": ("Millennial (Gen Y)", ["millennials", "millenial", "gen y", "generation y", "y", "2000s", "2010s"]),
     "gen-x": ("Gen X", ["x", "generation x", "80s", "1980s", "90s", "1990s"]),
     "boomer": ("Boomer", ["boomers", "baby boomer", "baby boomers", "hippie", "60s", "1960s", "70s", "1970s"]),
+    "caveman": ("Caveman", ["cave man", "cavemen", "cavewoman", "caveperson", "stone age"]),
 }
 
 ABOUT = {
@@ -26,6 +27,7 @@ ABOUT = {
     "millennial": ("Gen Y, about 1981-1996", "adulting, I can't even, all the things"),
     "gen-x": ("born about 1965-1980", "rad, as if, bogus, whatever"),
     "boomer": ("born about 1946-1964", "groovy, far out, dig it, bummer"),
+    "caveman": ("many moons ago", "me fix bug, fire bad, mammoth"),
 }
 
 RULES = """\
