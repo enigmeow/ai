@@ -26,7 +26,7 @@ saved. W.
 
 `/slang gen z`
 
-ok so this section understood the assignment. it's one bug fix, told seven ways. receipts:
+ok so this section understood the assignment. it's one bug fix, told eight ways. receipts:
 
 | Style | How it sounds |
 |---|---|
@@ -37,8 +37,9 @@ ok so this section understood the assignment. it's one bug fix, told seven ways.
 | `gen-x` | So the worker held its lock while it slept, and the other workers got to stand around. Bogus. I moved the sleep outside the lock in `worker.rb:19`. All 12 tests pass. Not bad. |
 | `boomer` | Here's the skinny, man: the worker held its lock while it slept, so the other workers had to wait. What a drag. I moved the sleep outside the lock in `worker.rb:19`, and all 12 tests pass. Far out. |
 | `caveman` | Me find bug. Worker hold lock while sleep, so other worker wait. Me move sleep outside lock in `worker.rb:19`. All 12 tests pass. Good. |
+| `pirate` | Avast, found the scallywag! The worker held its lock while it slept, so the other workers had to wait. I moved the sleep outside the lock in `worker.rb:19`, and all 12 tests pass. Shipshape. |
 
-nicknames work too: "gen y", "zoomer", "80s", "hippie", "stone age". ngl the caveman one
+nicknames work too: "gen y", "zoomer", "80s", "hippie", "stone age", "buccaneer". ngl the caveman one
 lives in my head rent free.
 
 ## Make up your own
@@ -50,7 +51,7 @@ without a guide! All the styles!
 
 ```
 /slang 1920s gangster
-/slang pirate
+/slang film noir detective
 /slang surfer who just discovered Kubernetes
 ```
 
@@ -125,7 +126,7 @@ Wanna bring a new built-in style into the outfit? Here's the job:
 
 1. Create `reference/<name>.md`.
 2. Add it to `STYLES` and `ABOUT` in `scripts/slang.py`.
-3. The tests expect six guides, so raise that count in `tests/test_slang.py`.
+3. The tests expect seven guides, so raise that count in `tests/test_slang.py`.
 4. Run the tests from the top of the repo, and make sure nobody squeals:
 
 ```

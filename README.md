@@ -34,7 +34,7 @@ which are worked examples from the reference implementation.
 
 | Path | What it is |
 |---|---|
-| [`skills/slang/`](skills/slang/) | **Slang.** `/slang gen z` makes Claude talk that way in every session until `/slang off`. Gen Alpha, Gen Z, Millennial, Gen X, Boomer and Caveman are built in, and any style you can describe works. |
+| [`skills/slang/`](skills/slang/) | **Slang.** `/slang gen z` makes Claude talk that way in every session until `/slang off`. Gen Alpha, Gen Z, Millennial, Gen X, Boomer, Caveman and Pirate are built in, and any style you can describe works. |
 
 ## How they fit together
 

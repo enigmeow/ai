@@ -19,6 +19,7 @@ STYLES = {
     "gen-x": ("Gen X", ["x", "generation x", "80s", "1980s", "90s", "1990s"]),
     "boomer": ("Boomer", ["boomers", "baby boomer", "baby boomers", "hippie", "60s", "1960s", "70s", "1970s"]),
     "caveman": ("Caveman", ["cave man", "cavemen", "cavewoman", "caveperson", "stone age"]),
+    "pirate": ("Pirate", ["pirates", "buccaneer", "talk like a pirate"]),
 }
 
 ABOUT = {
@@ -28,6 +29,7 @@ ABOUT = {
     "gen-x": ("born about 1965-1980", "rad, as if, bogus, whatever"),
     "boomer": ("born about 1946-1964", "groovy, far out, dig it, bummer"),
     "caveman": ("many moons ago", "me fix bug, fire bad, mammoth"),
+    "pirate": ("the storybook high seas", "avast, scallywag, shipshape"),
 }
 
 RULES = """\

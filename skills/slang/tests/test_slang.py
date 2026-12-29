@@ -32,7 +32,8 @@ class SlangTest(unittest.TestCase):
     def test_names_find_their_reference_file(self):
         cases = {"Gen Alpha": "gen-alpha", "GEN-Z": "gen-z", "gen z slang": "gen-z", "gen y": "millennial",
                  "Millennial": "millennial", "80s": "gen-x", "baby boomer": "boomer",
-                 "caveman": "caveman", "stone age": "caveman"}
+                 "caveman": "caveman", "stone age": "caveman",
+                 "pirate": "pirate", "buccaneer": "pirate"}
         for said, slug in cases.items():
             self.run_it("set", said)
             line = [l for l in self.text().splitlines() if l.startswith("@")]
@@ -84,7 +85,7 @@ class SlangTest(unittest.TestCase):
     def test_help_lists_every_built_in_and_saves_nothing(self):
         out = self.run_it("help").stdout
         files = [f.stem for f in (SCRIPT.parent.parent / "reference").glob("*.md")]
-        self.assertEqual(len(files), 6)
+        self.assertEqual(len(files), 7)
         for slug in files:
             self.assertIn(f"  {slug} ", out)
         self.assertIn("No slang is on.", out)
