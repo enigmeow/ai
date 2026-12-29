@@ -30,6 +30,12 @@ which are worked examples from the reference implementation.
 |---|---|
 | [`skills/luna/`](skills/luna/) | **Luna**, a playful cat who sits beside your prompt. Each project gets its own cat, a session that needs you sends its cat to fetch you, and a mother brings each new project a kitten with real coat genetics. |
 
+## Claude Code skills
+
+| Path | What it is |
+|---|---|
+| [`skills/slang/`](skills/slang/) | **Slang.** `/slang gen z` makes Claude talk that way in every session until `/slang off`. Gen Alpha, Gen Z, Millennial, Gen X and Boomer are built in, and any style you can describe works. |
+
 ## How they fit together
 
 `bpm.md` is the foundation, `mcp.md` is what it unlocks, and
