@@ -3,31 +3,34 @@
 A Claude Code skill that changes how Claude talks to you. Pick a slang once and every
 new session uses it, in every project, until you turn it off.
 
-```
-/slang gen z
-```
-
-> say less, gen z mode is on. it's saved, so every new session is in its gen z era too, until you hit `/slang off`.
+This README does the same thing. Each time you see a `/slang` command under a heading,
+the page switches to that style. The facts stay exact; only the voice changes.
 
 ## Commands
 
+`/slang gen alpha`
+
+four commands. low cortisol. lock in:
+
 | Command | What it does |
 |---|---|
-| `/slang <style>` | Switch to a style |
-| `/slang` | Show what's on now |
-| `/slang help` | List the built-in styles |
-| `/slang off` | Back to normal |
+| `/slang <style>` | switches the style. instant +1000 aura |
+| `/slang` | shows what's on now |
+| `/slang help` | lists the built-in styles, goated if you forget |
+| `/slang off` | back to normal |
 
-For a one-off, just ask: "use boomer slang for this session". Nothing is saved.
+only want it for a bit? just ask, like "use boomer slang for this session". nothing gets
+saved. W.
 
 ## The same answer in every style
 
-**Normal:** I found the bug. The worker held its lock while it slept, so the other
-workers had to wait. I moved the sleep outside the lock in `worker.rb:19`, and all 12
-tests pass.
+`/slang gen z`
+
+ok so this section understood the assignment. it's one bug fix, told seven ways. receipts:
 
 | Style | How it sounds |
 |---|---|
+| normal | I found the bug. The worker held its lock while it slept, so the other workers had to wait. I moved the sleep outside the lock in `worker.rb:19`, and all 12 tests pass. |
 | `gen-alpha` | found it. the worker was tweaking, it held its lock while it slept, so the other workers were cooked. moved the sleep outside the lock in `worker.rb:19`, all 12 tests pass. W. |
 | `gen-z` | ok so the worker is lowkey the villain here. it held its lock while it slept, so the other workers just had to wait. moved the sleep outside the lock in `worker.rb:19`, all 12 tests pass, no cap. |
 | `millennial` | Okay, so I did a thing! The worker was holding its lock while it slept, so the other workers had to wait. I can't even. 😂 I moved the sleep outside the lock in `worker.rb:19`, and all 12 tests pass! |
@@ -35,11 +38,15 @@ tests pass.
 | `boomer` | Here's the skinny, man: the worker held its lock while it slept, so the other workers had to wait. What a drag. I moved the sleep outside the lock in `worker.rb:19`, and all 12 tests pass. Far out. |
 | `caveman` | Me find bug. Worker hold lock while sleep, so other worker wait. Me move sleep outside lock in `worker.rb:19`. All 12 tests pass. Good. |
 
-Common names work too: "gen y", "zoomer", "80s", "hippie", "stone age".
+nicknames work too: "gen y", "zoomer", "80s", "hippie", "stone age". ngl the caveman one
+lives in my head rent free.
 
 ## Make up your own
 
-Any style you can describe works, even without a guide:
+`/slang millennial`
+
+Okay, so this part is everything. You can describe literally any style, and it works even
+without a guide! All the styles!
 
 ```
 /slang 1920s gangster
@@ -47,31 +54,48 @@ Any style you can describe works, even without a guide:
 /slang surfer who just discovered Kubernetes
 ```
 
+Is the Kubernetes one a bit extra? Yes. Sorry not sorry. 😂
+
 ## What stays normal
 
+`/slang gen x`
+
+Claude doesn't slang everything. That would be bogus.
+
 - **Anything that isn't Claude talking to you.** Code, comments, commits, pull requests,
-  docs, and messages to other people are written in normal English.
-- **Exact things.** Commands, paths, errors, numbers and quotes are never slanged.
-- **Serious moments.** Claude is told to go plain for warnings, destructive actions,
-  approvals, security problems and data loss, or when you're frustrated.
+  docs, messages to other people. Normal English. (This README got a hall pass.)
+- **Exact stuff.** Commands, paths, errors, numbers, quotes. Nobody wants a rad file path.
+- **Serious moments.** Warnings, destructive actions, approvals, security problems, data
+  loss, or when you're frustrated. Claude is told to drop the act.
 - **Manners.** The guides steer clear of slurs, sexual and drug slang, and insults aimed at you.
 
-These are instructions to Claude, not hard guarantees.
+Are these ironclad guarantees? As if. They're instructions to Claude. It usually listens.
+Whatever.
 
 ## Install
 
-You need Claude Code and Python 3. From a clone of this repo:
+`/slang boomer`
+
+Hang loose, friend, this one's easy. You need two things: Claude Code and Python 3. Got
+those? Right on. From a clone of this repo, lay this on your terminal:
 
 ```
 mkdir -p ~/.claude/skills
 ln -s "$PWD/skills/slang" ~/.claude/skills/slang
 ```
 
+Then type `/slang help` in Claude Code. If you see the list, that's all she wrote. Groovy.
+
 ## How it works
 
-A skill on its own only affects the session that runs it. To make the choice last,
-`scripts/slang.py` saves it in `~/.claude/CLAUDE.md`, which Claude Code reads at the
-start of every session. It writes only between two markers:
+`/slang caveman`
+
+Skill alone only change session that run it. Next session forget. Bad.
+
+So `scripts/slang.py` make cave painting in `~/.claude/CLAUDE.md`. Claude Code read that
+file at start of every session. Now Claude remember. Good.
+
+Script only paint between two marks:
 
 ```
 <!-- slang:start -->
@@ -79,22 +103,39 @@ start of every session. It writes only between two markers:
 <!-- slang:end -->
 ```
 
-The rest of that file is yours and is left alone. Built-in styles also load a guide from
-[`reference/`](reference/), with vocabulary, meanings, how the voice sounds, and what to avoid.
+Rest of file is yours. Script not touch. Built-in style also load guide from
+[`reference/`](reference/). Guide have words, meanings, voice, and what to avoid.
 
-- Sessions that are already open may need a restart to notice a change made elsewhere.
-- The Claude phone and web apps don't read that file, so slang doesn't follow you there.
-- If you move or delete this folder, run `/slang off` first, or the saved section will
-  point to a guide that is gone.
+Know before hunt:
+
+- Session already open? Maybe not see change made somewhere else. Restart it.
+- Claude phone app and web app not read that file. Slang not follow you there.
+- Want move or delete this folder? Run `/slang off` first. If not, saved part point to
+  guide that is gone.
 
 ## Updating a style
 
-Edit its file in `reference/`; new sessions pick it up. Gen Alpha and Gen Z were last
-checked in December 2026 and will date fastest.
+`/slang 1920s gangster`
 
-To add a built-in style, create `reference/<name>.md`, then add it to `STYLES` and `ABOUT`
-in `scripts/slang.py`. The tests expect six guides, so raise that count too, then run:
+Now listen here, see? Slang goes stale faster than yesterday's bread. Gen Alpha and Gen Z
+were last cased in December 2026, and they'll go bad first. To straighten one out, edit
+its file in `reference/`. New sessions get wise to it on their own.
+
+Wanna bring a new built-in style into the outfit? Here's the job:
+
+1. Create `reference/<name>.md`.
+2. Add it to `STYLES` and `ABOUT` in `scripts/slang.py`.
+3. The tests expect six guides, so raise that count in `tests/test_slang.py`.
+4. Run the tests from the top of the repo, and make sure nobody squeals:
 
 ```
 python3 skills/slang/tests/test_slang.py
 ```
+
+That's the whole racket. Now scram.
+
+---
+
+`/slang off`
+
+Thanks for reading.
